@@ -162,7 +162,10 @@ fn authorize(
 fn planned_sequence(device: &Device, scenario: &str) -> Result<sequence::Sequence> {
     let targets = if scenario.starts_with("sequence-") {
         vec![
-            Target::requested(false),
+            Target {
+                enabled: false,
+                automatic_power_off: true,
+            },
             Target {
                 enabled: true,
                 automatic_power_off: true,
@@ -173,7 +176,10 @@ fn planned_sequence(device: &Device, scenario: &str) -> Result<sequence::Sequenc
             },
         ]
     } else {
-        vec![Target::requested(false)]
+        vec![Target {
+            enabled: false,
+            automatic_power_off: true,
+        }]
     };
     let mut expected = device.clone();
     let mut requests = Vec::new();

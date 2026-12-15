@@ -31,7 +31,6 @@ export function SupplyModeRecovery({ value }: { value: Recovery }) {
       { label: "风扇模式", value: `${fanModeLabel(value.currentFanMode)} → ${fanModeLabel(value.initialFanMode)}` },
       ...(value.initialFanOffset === null ? [] : [{ label: "风扇加速偏移",
         value: `${offset(value.currentFanOffset)} → ${offset(value.initialFanOffset)}` }]),
-      { label: "软件曲线", value: `${onOff(value.currentSoftwareFan)} → ${onOff(value.initialSoftwareFan)}` },
       { label: "保存的风扇参数", value: value.fanSavedSettingsChanged ? "恢复接管前的参数" : "与初始相同" },
       { label: "活动电源计划", value: `${system(value.currentSystem)} → ${system(value.initialSystem)}` },
       { label: "固件节能", value: `${energy(value.currentEnergy)} → ${energy(value.initialEnergy)}` },

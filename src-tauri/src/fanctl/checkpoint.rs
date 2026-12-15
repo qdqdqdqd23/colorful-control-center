@@ -1,7 +1,7 @@
-use super::{CurveKind, FAN_MODE_AUTO, FanProfile, saved, software};
+use super::{CurveKind, FAN_MODE_AUTO, FanProfile, saved};
 use crate::{
     hal::{Hal, oem_dchu::Dchu},
-    powerctl::mode::boost::{self, FanTarget},
+    powerctl::mode::boost,
 };
 use anyhow::{Result, anyhow, bail, ensure};
 use ccc_core::{
@@ -14,7 +14,6 @@ pub(crate) use storage::StoredCheckpoint;
 
 #[derive(Clone, PartialEq)]
 pub struct FanCheckpoint {
-    software: Option<ccc_core::software_fan::Curves>,
     table: Option<OemCurveTable>,
     rpm_pairs: Option<Vec<ccc_core::rpm::Pair>>,
     fields: Vec<Patch>,
@@ -24,9 +23,6 @@ pub struct FanCheckpoint {
 }
 
 impl FanCheckpoint {
-    pub(crate) fn software_curves(&self) -> Option<&ccc_core::software_fan::Curves> {
-        self.software.as_ref()
-    }
     pub(crate) fn mode(&self) -> u8 {
         self.mode
     }
@@ -157,7 +153,6 @@ fn capture_hardware(
         Ok((table, fields, offset_raw))
     })?;
     Ok(FanCheckpoint {
-        software: software::read_for_handoff(hal)?,
         table,
         rpm_pairs,
         fields,
@@ -234,7 +229,6 @@ pub(super) fn transact(
         );
         Ok(())
     })?;
-    software::stop_safely(hal)?;
     if let Err(error) = hal.with_dchu(|io| {
         super::ensure_preset(io, power_mode)?;
         attempt(io)
@@ -250,13 +244,9 @@ pub(super) fn transact(
 
 pub fn restore_checkpoint(hal: &Hal, before: &FanCheckpoint) -> Result<()> {
     super::ensure_manual_allowed(hal)?;
-    software::stop_safely(hal)?;
     let errors = hal.with_dchu(|io| Ok(restore_hardware(hal, io, before)))?;
     if !errors.is_empty() {
         bail!(errors.join("；"));
-    }
-    if let Some(curves) = &before.software {
-        software::apply(hal, curves)?;
     }
     Ok(())
 }
@@ -427,7 +417,7 @@ fn original_policy(hal: &Hal, mode: u8, fields: &[Patch]) -> (u8, bool) {
 
 pub(super) fn restore_policy(hal: &Hal, io: &Dchu, mode: u8, fields: &[Patch]) -> Result<()> {
     let (target, automatic) = original_policy(hal, mode, fields);
-    boost::ensure_fan_allowed_on(io, FanTarget::Firmware(target))?;
+    boost::ensure_fan_allowed_on(io, target)?;
     if automatic
         && (mode == super::FAN_MODE_FIRMWARE_SILENT
             || !io.read_fan_mode().is_ok_and(|mode| mode == FAN_MODE_AUTO))

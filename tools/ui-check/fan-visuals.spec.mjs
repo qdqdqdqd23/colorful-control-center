@@ -278,7 +278,7 @@ test("偏移滑杆拖动和方向键连按只在释放后写入一次", async ({
   await expectNoFanWrites(page);
   await page.mouse.up();
   await expect.poll(() => fanWrites(page)).toEqual([{ command: "set_fan_offset",
-    args: { request: { expected: { mode: 0, slot: null, offsetPct: 0 }, pct: target, modeChange: null } } }]);
+    args: { request: { expected: { mode: 0, slot: null, offsetPct: 0 }, pct: target } } }]);
   await expect(slider).toHaveValue(String(target));
   await expect(slider).toBeEnabled();
 
@@ -290,7 +290,7 @@ test("偏移滑杆拖动和方向键连按只在释放后写入一次", async ({
   await page.keyboard.up("ArrowRight");
   await expect.poll(() => fanWrites(page)).toHaveLength(2);
   expect((await fanWrites(page)).at(-1)).toEqual({ command: "set_fan_offset",
-    args: { request: { expected: { mode: 0, slot: null, offsetPct: target }, pct: target + 2, modeChange: null } } });
+    args: { request: { expected: { mode: 0, slot: null, offsetPct: target }, pct: target + 2 } } });
   await expect(slider).toHaveValue(String(target + 2));
 });
 
@@ -319,7 +319,7 @@ test("寂静档在松开方向键时提交偏移，滑杆沿用档位与能力�
   expect(await fanWrites(page)).toEqual([quietWrite]);
   await page.keyboard.up("ArrowRight");
   const writes = [quietWrite, { command: "set_fan_offset",
-    args: { request: { expected: { mode: 8, slot: null, offsetPct: 50 }, pct: 51, modeChange: null } } }];
+    args: { request: { expected: { mode: 8, slot: null, offsetPct: 50 }, pct: 51 } } }];
   await expect.poll(() => fanWrites(page)).toEqual(writes);
   await expect(slider).toBeEnabled();
   await expect(slider).toHaveValue("51");
@@ -364,7 +364,7 @@ test("娱乐档寂静覆盖显示有效档位，保存偏移时绑定娱乐记�
   await expect(slider).toBeEnabled();
   await slider.press("ArrowRight");
   await expect.poll(() => fanWrites(page)).toEqual([
-    { command: "set_fan_offset", args: { request: { expected: { mode: 8, slot: 3, offsetPct: 20 }, pct: 21, modeChange: null } } },
+    { command: "set_fan_offset", args: { request: { expected: { mode: 8, slot: 3, offsetPct: 20 }, pct: 21 } } },
   ]);
   await expect(slider).toHaveValue("21");
   await expect(fan.getByRole("radio", { name: "寂静模式", exact: true })).toBeChecked();
@@ -393,8 +393,8 @@ test("偏移提交遇到电源档切换时回读原值，重新调整使用新�
   await expect(slider).toBeEnabled();
   await slider.press("ArrowRight");
   await expect.poll(() => fanWrites(page)).toEqual([
-    { command: "set_fan_offset", args: { request: { expected: { mode: 0, slot: 2, offsetPct: 20 }, pct: 21, modeChange: null } } },
-    { command: "set_fan_offset", args: { request: { expected: { mode: 0, slot: 3, offsetPct: 20 }, pct: 21, modeChange: null } } },
+    { command: "set_fan_offset", args: { request: { expected: { mode: 0, slot: 2, offsetPct: 20 }, pct: 21 } } },
+    { command: "set_fan_offset", args: { request: { expected: { mode: 0, slot: 3, offsetPct: 20 }, pct: 21 } } },
   ]);
   await expect(slider).toHaveValue("21");
   await expect(fan.getByRole("alert")).toHaveCount(0);
@@ -405,7 +405,10 @@ test("RPM 自定义点选直接使用原表并保留停转级", async ({ page })
     const fixture = window.__uiFixture;
     fixture.fanKind = "rpmTable";
     fixture.fan.rpmFans = [{ id: "cpu", maximumRpm: 5000,
-      points: Array.from({ length: 10 }, (_, i) => ({ tempC: 40 + i * 5, rpmPct: i === 9 ? 100 : i * 10 })) }];
+      points: Array.from({ length: 10 }, (_, index) => {
+        const rpm = index === 9 ? 5000 : index * 500;
+        return { tempC: 40 + index * 5, rpm, downTempC: index ? 36 + index * 5 : 0, downRpm: rpm };
+      }) }];
   });
   await openWorkspace(page, "性能与散热");
   const first = page.getByRole("spinbutton", { name: "RPM 转速" });
@@ -419,37 +422,24 @@ test("RPM 自定义点选直接使用原表并保留停转级", async ({ page })
   await expect(page.getByRole("heading", { name: "待应用变更", exact: true })).toHaveCount(0);
   expect((await fanWrites(page)).map(item => item.command)).toEqual(["set_fan_mode"]);
 });
-test("应用软件曲线档案后，可在散热控制切回自动", async ({ page }) => {
+test("原厂 RPM 档案可预览停转和独立回降值，不能作为新目标写入", async ({ page }) => {
   await page.evaluate(() => {
-    const { settings } = window.__uiFixture.profile;
-    settings.fanMode = null;
-    settings.fanSoftwareCurves = { cpu: { points: [{ tempC: 40, dutyPct: 30 }, { tempC: 95, dutyPct: 100 }],
-      hysteresisC: 4, rampPctPerS: 10 } };
+    const fixture = window.__uiFixture;
+    fixture.fanKind = "rpmTable";
+    const { settings } = fixture.profile;
+    settings.fanMode = 6;
+    settings.fanCurves = null;
+    settings.fanOffsetPct = null;
+    settings.fanRpmCurves = { cpu: { maximumRpm: 5000, points: Array.from({ length: 10 }, (_, index) => ({
+      tempC: 40 + 5 * index, rpm: index ? 501 * index : 0, downTempC: index ? 32 + 5 * index : 0, downRpm: 403 * index,
+    })) } };
   });
   await openPowerArea(page, "配置档案");
-  await page.getByRole("region", { name: "档案预览", exact: true }).getByRole("button", { name: "应用档案", exact: true }).click();
-  await expect.poll(() => page.evaluate(() => window.__uiFixture.fan.software?.cpu?.hysteresisC)).toBe(4);
-  await openWorkspace(page, "性能与散热");
-  const panel = page.getByRole("region", { name: "散热控制", exact: true });
-  const current = page.getByRole("status", { name: "当前控制", exact: true });
-  await expect(current).toHaveText("软件接管");
-  await expect(panel.getByRole("radio", { name: "软件曲线", exact: true })).toHaveCount(0);
-  const offset = page.getByRole("slider", { name: "加速偏移", exact: true });
-  await expect(offset).toBeDisabled();
-  await expect(page.getByRole("spinbutton", { name: "T2 温度", exact: true })).toHaveCount(0);
-  await expect(panel.getByRole("heading", { name: "风扇转速", exact: true })).toBeVisible();
-  expect(await fanWrites(page)).toEqual([]);
-  await expect(panel.getByText("选择「自动」可停止当前的软件风扇曲线。", { exact: true })).toBeVisible();
-  await panel.getByRole("radio", { name: "自动", exact: true }).click();
-  const confirm = page.getByRole("dialog", { name: "确认散热策略", exact: true });
-  await expect(confirm).toContainText("切换到「自动」会停止当前的软件风扇曲线。");
-  await confirm.getByRole("button", { name: "确认应用", exact: true }).click();
-  await expect(panel.getByRole("radio", { name: "自动", exact: true })).toBeChecked();
-  await expect(current).toHaveCount(0);
-  await expect(offset).toBeEnabled();
-  expect(await fanWrites(page)).toEqual([{ command: "set_fan_mode",
-    args: { request: { mode: 0, expectedRevision: expect.any(String), customRevision: null } } }]);
-  expect(await page.evaluate(() => window.__uiFixture.profile.settings.fanSoftwareCurves.cpu.hysteresisC)).toBe(4);
+  await expect(page.getByRole("img", { name: "CPU 当前与档案曲线" })).toBeVisible();
+  const preview = page.getByRole("region", { name: "档案预览", exact: true });
+  await expect(preview).toContainText("新曲线转速须在 20–100% 单调不降");
+  await expect(preview.getByRole("button", { name: "应用档案", exact: true })).toHaveCount(0);
+  await expectNoFanWrites(page);
 });
 
 test("窄窗深色下单一风扇设置展示十级 RPM 图及固定转速端点", async ({ page }) => {

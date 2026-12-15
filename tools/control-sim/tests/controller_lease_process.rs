@@ -35,7 +35,7 @@ fn normal_exit_releases_control_for_a_later_main_process() {
 }
 
 #[test]
-fn killed_main_without_watchdog_leaves_no_stale_lock() {
+fn killed_main_without_workers_leaves_no_stale_lock() {
     let mut f = Fixture::new();
     f.spawn("owner", "owner");
     assert_eq!(f.wait("owner.result"), "ACQUIRED");
@@ -46,32 +46,31 @@ fn killed_main_without_watchdog_leaves_no_stale_lock() {
 }
 
 #[test]
-fn watchdog_keeps_control_until_recovery_after_parent_is_killed() {
+fn retained_worker_keeps_control_after_parent_is_killed() {
     let mut f = Fixture::new();
-    f.spawn("parent", "watchdog");
-    assert_eq!(f.wait("parent.ready"), "ARMED");
-    f.retain_guard_handle("parent");
+    f.spawn("parent", "owner");
+    assert_eq!(f.wait("parent.result"), "ACQUIRED");
+    f.spawn("worker", "worker");
+    assert_eq!(f.wait("worker.result"), "RETAINED");
     f.kill("parent");
-    f.wait("parent.recovery-started");
     f.spawn("too-early", "probe");
     assert_eq!(f.wait("too-early.result"), "BUSY");
     f.finish("too-early", true);
-    f.signal("release-recovery");
-    assert_eq!(f.wait("parent.restored"), "1");
-    f.wait_guard_exit();
+    f.signal("release-worker");
+    f.finish("worker", true);
     f.spawn("next", "probe");
     assert_eq!(f.wait("next.result"), "ACQUIRED");
     f.finish("next", true);
 }
 
 #[test]
-fn watchdog_death_does_not_release_a_living_main_process() {
+fn worker_death_does_not_release_a_living_main_process() {
     let mut f = Fixture::new();
-    f.spawn("parent", "watchdog");
-    f.wait("parent.ready");
-    f.retain_guard_handle("parent");
-    f.kill_guard();
-    f.wait("parent.watchdog-error");
+    f.spawn("parent", "owner");
+    assert_eq!(f.wait("parent.result"), "ACQUIRED");
+    f.spawn("worker", "worker");
+    assert_eq!(f.wait("worker.result"), "RETAINED");
+    f.kill("worker");
     f.spawn("duplicate", "probe");
     assert_eq!(f.wait("duplicate.result"), "BUSY");
     f.finish("duplicate", true);
@@ -83,27 +82,11 @@ fn watchdog_death_does_not_release_a_living_main_process() {
 }
 
 #[test]
-fn explicit_disarm_and_normal_exit_leave_no_recovery_or_lock() {
+fn worker_cannot_initialize_without_main_control() {
     let mut f = Fixture::new();
-    f.spawn("parent", "watchdog");
-    f.wait("parent.ready");
-    f.retain_guard_handle("parent");
-    f.signal("release-parent");
-    f.finish("parent", true);
-    f.wait_guard_exit();
-    assert!(!f.exists("parent.recovery-started") && !f.exists("parent.restored"));
-    f.spawn("next", "probe");
-    assert_eq!(f.wait("next.result"), "ACQUIRED");
-    f.finish("next", true);
-}
-
-#[test]
-fn orphan_watchdog_cannot_initialize_or_arm_without_main_control() {
-    let mut f = Fixture::new();
-    f.spawn("orphan", "orphan");
-    assert!(f.wait("orphan.child.exit").contains("主控制权不存在"));
+    f.spawn("orphan", "worker");
+    assert!(f.wait("orphan.result").contains("主控制权不存在"));
     f.finish("orphan", false);
-    assert!(!f.exists("orphan.recovery-started"));
     f.spawn("next", "probe");
     assert_eq!(f.wait("next.result"), "ACQUIRED");
     f.finish("next", true);

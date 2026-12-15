@@ -4,13 +4,10 @@ import type { OpResult } from "./shared";
 
 export type FanId = "cpu" | "gpu1" | "gpu2" | "sys";
 export const FAN_LABELS: Record<FanId, string> = { cpu: "CPU", gpu1: "GPU 1", gpu2: "GPU 2", sys: "系统" };
-export interface RpmPoint { tempC: number; rpmPct: number }
-export interface RpmFan { id: FanId; maximumRpm: number; points: RpmPoint[] }
-export interface SoftwarePoint { tempC: number; dutyPct: number }
-export interface SoftwareCurve { points: SoftwarePoint[]; hysteresisC: number; rampPctPerS: number }
-export type SoftwareCurves = Partial<Record<FanId, SoftwareCurve>>;
+export interface RpmPoint { tempC: number; rpm: number; downTempC: number; downRpm: number }
+export interface RpmCurve { maximumRpm: number; points: RpmPoint[] }
+export interface RpmFan extends RpmCurve { id: FanId }
 export interface StoredFanCheckpoint {
-  software: SoftwareCurves | null;
   curveTable: [number[] | null, number[] | null, number[] | null] | null;
   rpmPairs: { query: number; tables: [number[], number[]] }[] | null;
   fields: { offset: number; data: number[] }[];
@@ -41,7 +38,6 @@ export interface FanPointSet extends CurvePoints {
 export interface FanProfile {
   modeRevision: string | null;
   modeError: string | null;
-  software: SoftwareCurves | null;
   curveKind: "twoPoint" | "rpmTable";
   rpmFans: RpmFan[];
   availableModes: number[];
@@ -59,13 +55,12 @@ export interface FanProfile {
   offsetBlockedReason: string | null;
   fans: FanPointSet[];
   warnings: string[];
-  safetyStatus: string;
   blockedReason: string | null;
 }
 
 export type FanCurveChanges =
   | { kind: "twoPoint"; curves: Partial<Record<FanPointSet["id"], CurvePoints>> }
-  | { kind: "rpmTable"; curves: Partial<Record<FanId, RpmPoint[]>> };
+  | { kind: "rpmTable"; curves: Partial<Record<FanId, RpmCurve>> };
 
 export const NOISELESS_FAN_LABEL = "寂静模式";
 export const FAN_MODE_AUTO = 0;
@@ -91,9 +86,6 @@ export const saveCustomFanCurves = (expectedRevision: string, changes: FanCurveC
   invoke("save_custom_fan_curves", { expectedRevision, changes });
 export interface FanModeRequest { mode: number; expectedRevision: string; customRevision: string | null }
 export const setFanMode = (request: FanModeRequest): Promise<OpResult> => invoke("set_fan_mode", { request });
-export type FanOffsetResult =
-  | { kind: "applied"; message: string }
-  | { kind: "unreached"; message: string; canTryMode: boolean };
 export const setFanOffset = (expected: { mode: number; slot: number | null; offsetPct: number },
-  pct: number, modeChange: FanModeRequest | null): Promise<FanOffsetResult> =>
-  invoke("set_fan_offset", { request: { expected, pct, modeChange } });
+  pct: number): Promise<OpResult> =>
+  invoke("set_fan_offset", { request: { expected, pct } });

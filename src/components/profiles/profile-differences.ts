@@ -37,8 +37,7 @@ function performance(s: ProfileSettings, b: ProfileSettings | null, offset: Manu
   const defaultConfig = <T>(label: string, before: T | null | undefined, target: T | null) =>
     entry(label, before, target, savedConfig, undefined, readConfig);
   return [
-    ...entry("风扇模式", b?.fanSoftwareCurves ? -1 : b?.fanMode, s.fanSoftwareCurves ? -1 : s.fanMode,
-      value => value === -1 ? "软件曲线" : fanModeLabel(value)),
+    ...entry("风扇模式", b?.fanMode, s.fanMode, fanModeLabel),
     ...entry("风扇加速偏移", offset?.pct ?? b?.fanOffsetPct, s.fanOffsetPct, value => `${value}%`,
       offset?.targetSlot != null && offset.targetSlot !== offset.slot ? `写入${mode(offset.targetSlot)}的风扇记忆槽`
         : offset?.needsSave && offset.pct === s.fanOffsetPct ? "同步保存的偏移值" : undefined),
@@ -73,8 +72,7 @@ function display(s: ProfileSettings, review: ManualProfilePreview | null) {
   return [
     ...monitors,
     ...entry("显卡模式", graphics?.current?.mode, target, graphicsMode, reboot),
-    ...entry("独显电源", node?.before.enabled, s.gpuPower?.values.enabled, onOff,
-      node?.before.enabled && !s.gpuPower?.values.enabled && node.softwareFanRunning ? "将退出软件风扇曲线" : undefined),
+    ...entry("独显电源", node?.before.enabled, s.gpuPower?.values.enabled, onOff),
     ...entry("独显自动关断", node?.before.automaticPowerOff, s.gpuPower?.values.automaticPowerOff, onOff),
   ];
 }

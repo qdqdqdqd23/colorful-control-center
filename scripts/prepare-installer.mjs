@@ -22,11 +22,21 @@ function installerExitCodes(hooks) {
   return codes;
 }
 
-export function prepareInstaller(engine, applicationPayload, directory) {
+export function prepareInstaller(engine, applicationPayload, directory, pawnIoSetup) {
   const config = JSON.parse(readFileSync('src-tauri/tauri.conf.json', 'utf8'));
   const pkg = JSON.parse(readFileSync('package.json', 'utf8'));
+  const pawnIoManifest = JSON.parse(readFileSync('src-tauri/resources/drivers/pawnio/manifest.json', 'utf8'));
   if (!/^\d+\.\d+\.\d+$/.test(config.version) || config.version !== pkg.version)
     throw new Error('Installer package and Tauri versions must match and use three numeric components.');
+  if (hash(pawnIoSetup) !== pawnIoManifest.sha256)
+    throw new Error('PawnIO installer digest does not match the pinned manifest.');
+  if (!Array.isArray(pawnIoManifest.materials) || pawnIoManifest.materials.length === 0)
+    throw new Error('PawnIO manifest is missing bundled source and license materials.');
+  for (const material of pawnIoManifest.materials) {
+    if (!/^[a-f0-9]{64}$/.test(material.sha256)
+      || hash(resolve('src-tauri/resources', material.path)) !== material.sha256)
+      throw new Error(`PawnIO material digest does not match the pinned manifest: ${material.path}`);
+  }
   const mainWindow = config.app.windows.find(window => window.label === 'main');
   if (!mainWindow?.title) throw new Error('Missing controller window title.');
   const exitCodes = installerExitCodes(config.bundle.windows.nsis.installerHooks);
@@ -70,6 +80,9 @@ export function prepareInstaller(engine, applicationPayload, directory) {
     ControllerWindowTitle: mainWindow.title,
     InterfaceFontStack: wpfFontStack(readToken('font-default')), PathFontStack: wpfFontStack(readToken('font-mono')),
     EngineSha256: hash(engine), ApplicationSha256: hash(applicationPayload),
+    PawnIoVersion: pawnIoManifest.version, PawnIoSetupSha256: pawnIoManifest.sha256,
+    PawnIoInstallArguments: pawnIoManifest.installArguments,
+    PawnIoRebootRequiredExitCode: pawnIoManifest.rebootRequiredExitCode,
     ...exitCodes,
   };
   const constants = Object.entries(fields).map(([name, value]) => typeof value === 'number'
@@ -117,8 +130,8 @@ export function wpfColor(value) {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
   const arguments_ = process.argv.slice(2);
-  if (arguments_.length !== 3 || arguments_.some(value => !value))
-    throw new Error('Usage: prepare-installer.mjs <engine> <embedded-application-payload> <build-directory>');
-  const [engine, applicationPayload, directory] = arguments_;
-  console.log(JSON.stringify(prepareInstaller(engine, applicationPayload, directory)));
+  if (arguments_.length !== 4 || arguments_.some(value => !value))
+    throw new Error('Usage: prepare-installer.mjs <engine> <embedded-application-payload> <build-directory> <pawnio-setup>');
+  const [engine, applicationPayload, directory, pawnIoSetup] = arguments_;
+  console.log(JSON.stringify(prepareInstaller(engine, applicationPayload, directory, pawnIoSetup)));
 }

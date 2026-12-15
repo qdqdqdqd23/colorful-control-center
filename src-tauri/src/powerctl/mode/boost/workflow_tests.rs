@@ -70,8 +70,6 @@ fn entertainment_saves_preferences_without_sending_the_mode_or_fan_command() {
 
 #[path = "workflow_tests/entertainment.rs"]
 mod entertainment;
-#[path = "workflow_tests/software.rs"]
-mod software;
 
 #[test]
 fn performance_noiseless_compensates_failure_and_restores_fan_and_turbo() {
@@ -103,7 +101,6 @@ fn performance_noiseless_compensates_failure_and_restores_fan_and_turbo() {
         assert_eq!([s.pages[4][5], s.pages[4][8], s.pages[4][72]], [0, 1, 0]);
     }
     apply(&f.hal, &quiet).unwrap();
-    assert!(!f.hal.fan_guard_armed().unwrap());
     let status = read(&f.hal).unwrap().quiet_fan.unwrap();
     assert!(status.active && status.enabled && status.remembered);
     assert_eq!(f.device.0.lock().unwrap().pages[4][72], FAN_MODE_NOISELESS);
@@ -281,7 +278,6 @@ fn hot_performance_selection_applies_remembered_noiseless_mode_and_offset() {
         ModePolicy::explicit(FAN_MODE_NOISELESS, FAN_MODE_NOISELESS, Some(20))
     );
     super::super::apply_preview(&f.hal, &target).unwrap();
-    assert!(!f.hal.fan_guard_armed().unwrap());
     let state = f.device.0.lock().unwrap();
     assert_eq!(state.pages[1][1], 2);
     assert_eq!(state.pages[4][5], FAN_MODE_NOISELESS);

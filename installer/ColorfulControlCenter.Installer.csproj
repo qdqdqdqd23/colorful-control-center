@@ -29,22 +29,26 @@
     <Compile Include="ControllerShutdown.Elevation.cs" />
     <Compile Include="InstallerEngine.cs" /><Compile Include="InstallerFailure.cs" /><Compile Include="InstallerWindow.cs" />
     <Compile Include="InstallerWindowLayout.cs" /><Compile Include="InstallerWindowMotion.cs" /><Compile Include="Program.cs" />
+    <Compile Include="PawnIoProvisioner.cs" />
     <Compile Include="ButtonCorners.cs" /><Compile Include="ButtonBackdrop.cs" />
     <Compile Include="$(InstallerBuildDirectory)\Product.cs" />
     <Compile Include="$(InstallerTestSource)" Condition="'$(InstallerTestSource)' != ''" />
     <Compile Include="..\tools\installer-check\InstallerMotionChecks.cs" Condition="'$(InstallerTestSource)' != ''" />
     <Compile Include="..\tools\installer-check\InstallerShutdownChecks.cs" Condition="'$(InstallerTestSource)' != ''" />
+    <Compile Include="..\tools\installer-check\InstallerDriverChecks.cs" Condition="'$(InstallerTestSource)' != ''" />
     <EmbeddedResource Include="Theme.xaml"><LogicalName>CCC.Theme</LogicalName></EmbeddedResource>
     <EmbeddedResource Include="$(InstallerBuildDirectory)\Palette.xaml"><LogicalName>CCC.Palette</LogicalName></EmbeddedResource>
     <EmbeddedResource Include="assets\installer-artwork.png"><LogicalName>CCC.Artwork</LogicalName></EmbeddedResource>
     <EmbeddedResource Include="..\src-tauri\icons\128x128@2x.png"><LogicalName>CCC.Icon</LogicalName></EmbeddedResource>
     <EmbeddedResource Include="$(InstallerEnginePath)"><LogicalName>CCC.Engine</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="$(PawnIoSetupPath)"><LogicalName>CCC.PawnIO</LogicalName></EmbeddedResource>
     <Resource Include="$(BundledFontDirectory)\wqy-zenhei.ttf;$(BundledFontDirectory)\google-sans-code.ttf;$(BundledFontDirectory)\COPYING-WenQuanYi.txt;$(BundledFontDirectory)\OFL-GoogleSansCode.txt">
       <Link>fonts\%(Filename)%(Extension)</Link>
     </Resource>
   </ItemGroup>
   <Target Name="RequireInputs" BeforeTargets="PrepareForBuild">
     <Error Condition="!Exists('$(InstallerEnginePath)')" Text="Build the NSIS engine first." />
+    <Error Condition="!Exists('$(PawnIoSetupPath)')" Text="Bundle the verified PawnIO installer." />
     <Error Condition="!Exists('$(InstallerBuildDirectory)\Product.cs')" Text="Use scripts/build-windows-installer.ps1." />
   </Target>
   <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />

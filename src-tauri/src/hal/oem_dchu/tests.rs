@@ -4,6 +4,38 @@ use std::collections::VecDeque;
 use std::mem::ManuallyDrop;
 use std::time::Duration;
 
+#[test]
+fn service_image_path_resolves_quoted_and_unquoted_executables() {
+    assert_eq!(
+        service_executable(r"C:\Windows\System32\DCHUService.exe"),
+        Some(r"C:\Windows\System32\DCHUService.exe")
+    );
+    assert_eq!(
+        service_executable(
+            r#""C:\Program Files (x86)\ControlCenter\DCHUService.exe" -service"#
+        ),
+        Some(r"C:\Program Files (x86)\ControlCenter\DCHUService.exe")
+    );
+    assert_eq!(
+        service_executable(r"C:\Program Files\DCHU\DCHUService.exe -service"),
+        Some(r"C:\Program Files\DCHU\DCHUService.exe")
+    );
+    assert_eq!(
+        service_executable(r"C:\程序目录\DCHUService.EXE -service"),
+        Some(r"C:\程序目录\DCHUService.EXE")
+    );
+    assert_eq!(
+        service_executable(r#""C:\程序目录\DCHU.exe" -service"#),
+        Some(r"C:\程序目录\DCHU.exe")
+    );
+    assert_eq!(service_executable(""), None);
+    assert_eq!(service_executable("\"\" -service"), None);
+    assert_eq!(service_executable("\"C:\\DCHU.exe\"-service"), None);
+    assert_eq!(service_executable(r"C:\DCHU.exe.part"), None);
+    assert_eq!(service_executable(r"C:\DCHU.exe.missing -service"), None);
+    assert_eq!(service_executable("DCHUService"), None);
+}
+
 unsafe extern "system" fn integer(command: i32, output: *mut i32) -> i32 {
     unsafe {
         output.write(command + 1);
@@ -79,7 +111,6 @@ fn native_set_returns_the_firmware_result() {
     assert_eq!(io.exchange_package(4, &[0; 256]).unwrap()[1], 0x42);
     io.set_data_sub(121, 1, 6).unwrap();
     io.set_u32(39, 3).unwrap();
-    io.set_package(4, &[0; 256]).unwrap();
 }
 
 thread_local! {
@@ -180,7 +211,6 @@ fn zero_return_never_fabricates_a_successful_operation() {
     assert!(io.read_package(12).is_err());
     assert!(io.set_data_sub(121, 1, 6).is_err());
     assert!(io.set_u32(39, 3).is_err());
-    assert!(io.set_package(4, &[0; 256]).is_err());
     assert!(io.read_settings(4, 5, 1).is_err());
     assert!(io.write_settings(4, 5, &[6]).is_err());
 }

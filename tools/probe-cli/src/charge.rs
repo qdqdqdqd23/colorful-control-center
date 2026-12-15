@@ -259,7 +259,7 @@ pub fn run(args: &ChargeArgs) -> Result<()> {
         "只读核对"
     };
     println!("== 充电保护阈值验收（{mode}）==");
-    let dchu = Dchu::load().context("加载 InsydeDCHU 失败（OEM 控制中心或其驱动未安装）")?;
+    let dchu = Dchu::load().context("加载 InsydeDCHU 失败（CCDCHUService 驱动包未安装）")?;
     let mut report = Report {
         generated_at: local_time(),
         elevated: elevated(),

@@ -278,20 +278,18 @@ test("寂静模式支持键盘操作，外部状态变化后自动重新读取",
   await expect(quiet).not.toBeChecked();
   expect(await calls(page, "set_fan_mode")).toBe(1);
 });
-test("自定义风扇和软件接管允许单独调整 DTT，保留风扇策略", async ({ page }) => {
+test("自定义风扇允许单独调整 DTT，保留风扇策略", async ({ page }) => {
   const p = panel(page);
   await page.evaluate(() => window.__uiFixture.fan.currentMode = 6);
   await reread(page);
   await expect(p.getByRole("switch", { name: "风扇加速", exact: true })).toHaveAttribute("aria-disabled", "true");
   await p.getByRole("switch", { name: "动态调校", exact: true }).check();
-  await page.evaluate(() => { window.__uiFixture.fan.software = {
-    cpu: { points: [{ tempC: 40, dutyPct: 30 }, { tempC: 95, dutyPct: 100 }], hysteresisC: 3, rampPctPerS: 10 }
-  }; });
+  await expect(p.getByRole("switch", { name: "动态调校", exact: true })).toBeChecked();
   await reread(page);
   await expect(p.getByRole("switch", { name: "风扇加速", exact: true })).toHaveAttribute("aria-disabled", "true");
   await p.getByRole("switch", { name: "动态调校", exact: true }).uncheck();
   await expect.poll(() => page.evaluate(() => [window.__uiFixture.fan.currentMode,
-    window.__uiFixture.fan.software?.cpu.hysteresisC, window.__uiFixture.performanceOptions.current.dtt])).toEqual([6, 3, false]);
+    window.__uiFixture.performanceOptions.current.dtt])).toEqual([6, false]);
 });
 test("拒绝过期选项修订并回读实际开关状态", async ({ page }) => {
   const p = panel(page), dtt = p.getByRole("switch", { name: "动态调校", exact: true });

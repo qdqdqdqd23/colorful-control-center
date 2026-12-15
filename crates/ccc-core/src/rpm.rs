@@ -10,7 +10,16 @@ pub type Table = [u8; TABLE_SIZE];
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct RpmPoint {
     pub temp_c: u8,
-    pub rpm_pct: u8,
+    pub rpm: u16,
+    pub down_temp_c: u8,
+    pub down_rpm: u16,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct RpmCurve {
+    pub maximum_rpm: u16,
+    pub points: [RpmPoint; LEVELS],
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -46,77 +55,82 @@ impl Pair {
     }
 }
 
-fn validate_temperatures(points: &[RpmPoint; LEVELS]) -> Result<(), String> {
-    if points.iter().any(|p| p.temp_c > 100 || p.rpm_pct > 100)
-        || points.windows(2).any(|p| p[0].temp_c >= p[1].temp_c)
-    {
-        return Err("十级温度须在 0–100°C 严格递增，转速须在 0–100%".into());
-    }
-    Ok(())
-}
-
-pub fn validate_curve(points: &[RpmPoint; LEVELS]) -> Result<(), String> {
-    validate_temperatures(points)?;
-    if points.iter().any(|p| p.rpm_pct < 20)
-        || points.windows(2).any(|p| p[0].rpm_pct > p[1].rpm_pct)
-        || points[LEVELS - 1].rpm_pct != 100
-    {
-        return Err("新曲线转速须在 20–100% 单调不降，末级须为 100%".into());
-    }
-    Ok(())
-}
-
-pub fn maximum_rpm(table: &Table) -> Result<u16, String> {
-    let maximum = u16::from_be_bytes([table[10], table[11]]);
-    if maximum == 0 {
-        return Err("固件未报告最大转速".into());
-    }
-    Ok(maximum)
-}
-
-pub fn decode_curve(table: &Table) -> Result<[RpmPoint; LEVELS], String> {
-    let maximum = maximum_rpm(table)?;
-    let mut points = [RpmPoint {
-        temp_c: 0,
-        rpm_pct: 0,
-    }; LEVELS];
-    for (index, point) in points.iter_mut().enumerate() {
-        let at = 62 + index * 2;
-        let rpm = u16::from_be_bytes([table[at], table[at + 1]]);
-        if rpm > maximum {
-            return Err("固件目标 RPM 超过报告的最大转速".into());
+impl RpmCurve {
+    pub fn validate(&self) -> Result<(), String> {
+        if self.maximum_rpm == 0 {
+            return Err("固件未报告最大转速".into());
         }
-        *point = RpmPoint {
-            temp_c: table[32 + index],
-            rpm_pct: (f64::from(rpm) * 100.0 / f64::from(maximum)).round_ties_even() as u8,
-        };
+        if self.points.iter().any(|point| point.temp_c > 100 || point.down_temp_c > 100)
+            || self.points.windows(2).any(|pair| pair[0].temp_c >= pair[1].temp_c)
+        {
+            return Err("十级温度须在 0–100°C，升温阈值须严格递增".into());
+        }
+        if self.points.iter().any(|point| point.rpm > self.maximum_rpm || point.down_rpm > self.maximum_rpm) {
+            return Err("目标 RPM 超过该通道最大转速".into());
+        }
+        Ok(())
     }
-    validate_temperatures(&points)?;
-    Ok(points)
+
+    pub fn validate_edit(&self) -> Result<(), String> {
+        self.validate()?;
+        let minimum = (f64::from(self.maximum_rpm) / 5.0).round_ties_even() as u16;
+        let mut previous_rpm = minimum;
+        let mut down_temp = 0;
+        for point in &self.points {
+            if point.rpm < previous_rpm {
+                return Err("新曲线转速须在 20–100% 单调不降".into());
+            }
+            if point.down_temp_c != down_temp || point.down_rpm != point.rpm {
+                return Err("新曲线的回降温度或转速不符合固件编辑规则".into());
+            }
+            previous_rpm = point.rpm;
+            down_temp = point.temp_c + 1;
+        }
+        if previous_rpm != self.maximum_rpm {
+            return Err("新曲线末级须为 100%".into());
+        }
+        Ok(())
+    }
+}
+
+fn read_rpm(table: &Table, at: usize) -> u16 {
+    u16::from_be_bytes([table[at], table[at + 1]])
+}
+
+pub fn decode_curve(table: &Table) -> Result<RpmCurve, String> {
+    let curve = RpmCurve {
+        maximum_rpm: read_rpm(table, 10),
+        points: std::array::from_fn(|index| RpmPoint {
+            temp_c: table[32 + index],
+            rpm: read_rpm(table, 62 + index * 2),
+            down_temp_c: table[22 + index],
+            down_rpm: read_rpm(table, 42 + index * 2),
+        }),
+    };
+    curve.validate()?;
+    Ok(curve)
 }
 
 pub fn encode_curve(
     before: &Table,
     fan_index: usize,
     power_mode: u8,
-    points: &[RpmPoint; LEVELS],
+    curve: &RpmCurve,
 ) -> Result<Table, String> {
-    validate_curve(points)?;
+    curve.validate_edit()?;
     if fan_index >= FAN_IDS.len() || !crate::oem_events::is_power_mode(power_mode) {
         return Err("未知风扇或电源模式".into());
     }
-    let maximum = maximum_rpm(before)?;
+    if read_rpm(before, 10) != curve.maximum_rpm {
+        return Err("风扇最大转速与目标不一致，请重新读取".into());
+    }
     let mut table = *before;
     table[0] = 128 + fan_index as u8 * 16 + power_mode;
-    for (index, point) in points.iter().enumerate() {
-        table[22 + index] = if index == 0 {
-            0
-        } else {
-            points[index - 1].temp_c + 1
-        };
+    for (index, point) in curve.points.iter().enumerate() {
+        table[22 + index] = point.down_temp_c;
         table[32 + index] = point.temp_c;
-        let rpm = (f64::from(maximum) * f64::from(point.rpm_pct) / 100.0).round_ties_even() as u16;
-        for at in [42 + index * 2, 62 + index * 2] {
+        for (base, rpm) in [(42, point.down_rpm), (62, point.rpm)] {
+            let at = base + index * 2;
             table[at..at + 2].copy_from_slice(&rpm.to_be_bytes());
         }
     }

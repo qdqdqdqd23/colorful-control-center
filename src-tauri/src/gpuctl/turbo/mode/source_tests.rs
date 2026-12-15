@@ -89,7 +89,7 @@ fn setup(version: u8) -> (MutexGuard<'static, ()>, Hal) {
     let io = Dchu::test_io(buffer, read, set, write)
         .with_test_exchange(exchange)
         .with_test_integer(integer);
-    (serial, Hal::test_instance(io, None))
+    (serial, Hal::test_instance(io))
 }
 
 fn model() -> Model {

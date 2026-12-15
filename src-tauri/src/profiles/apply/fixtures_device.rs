@@ -111,15 +111,6 @@ unsafe extern "system" fn set(command: i32, bytes: *const u8, length: i32) -> i3
     } else if command == 121 && matches!(bytes[3], 1 | 14) {
         return set_fan(&mut state, bytes[3], bytes[0]);
     } else {
-        if command == 4 && bytes.get(6) == Some(&0xc1) {
-            state.direct_control[usize::from(bytes[1] - 1)] = DirectControl::Manual(bytes[2]);
-        } else if command == 0x69 {
-            for (index, control) in state.direct_control.iter_mut().enumerate() {
-                if bytes[0] & (1 << index) != 0 {
-                    *control = DirectControl::Firmware;
-                }
-            }
-        }
         state.events.push(format!("DCHU:{command}"));
     }
     command

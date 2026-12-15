@@ -71,10 +71,7 @@ unsafe extern "system" fn write_settings(_: i32, _: i32, _: i32, _: *const u8) -
     0
 }
 fn hal() -> Hal {
-    Hal::test_instance(
-        Dchu::test_io(buffer, read_settings, set, write_settings),
-        None,
-    )
+    Hal::test_instance(Dchu::test_io(buffer, read_settings, set, write_settings))
 }
 
 #[test]

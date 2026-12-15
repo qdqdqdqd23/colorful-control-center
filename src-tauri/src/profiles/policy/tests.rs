@@ -12,8 +12,6 @@ use crate::{
 mod controller_tests;
 #[path = "event_tests.rs"]
 mod event_tests;
-#[path = "fan_fault_tests.rs"]
-mod fan_fault_tests;
 #[path = "test_fixture.rs"]
 pub(super) mod fixture;
 #[path = "ownership_tests.rs"]

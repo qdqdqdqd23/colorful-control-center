@@ -1,7 +1,7 @@
 //! 生产许可协议与私有临时日志；不加载设备、提权或访问注册表。
 use crate::platform::lan::{
     authorization::{self, Task},
-    model::Request,
+    model::{Field, Request},
     worker::{Intent, Invocation, Operation},
 };
 use anyhow::{Context, Result, bail};
@@ -92,8 +92,7 @@ fn parent(root: &Path, scenario: &str) -> Result<()> {
             request: Request {
                 expected_revision: "isolated".into(),
                 device_id: "isolated".into(),
-                power_saving: Some(true),
-                apply_wake_patch: false,
+                values: std::collections::BTreeMap::from([(Field::SelectiveSuspend, true)]),
             },
         },
         recovery_file: root.join("lan-recovery.json"),

@@ -1,18 +1,23 @@
 //! PawnIO 直连（T3 运行时 MSR：PL 0x610 / OC Mailbox 0x150）。
 //!
-//! 前提：PawnIO 驱动已安装（tools/probe/run-admin-probe.ps1 一次完成）。
-//! IntelMSR 模块 blob 来自 msr-driver-rs（GPL-3，模块源 PawnIO.Modules/IntelMSR.p），
+//! 安装程序负责部署官方 PawnIO；IntelMSR 模块 blob 由 PawnIO.Modules 的 IntelMSR.p 编译，
 //! 提供 `ioctl_read_msr(msr)->u64` 与 `ioctl_write_msr(msr, value)`。
 //!
 //! 安全语义：本模块只做「读 + 受控写」；undervolt 值必须经 powerctl 钳位
 //! （−150..+50 mV，安全设计 docs/design.md §4）。
 
 use anyhow::{Context, Result, anyhow, bail};
-use windows_sys::Win32::Foundation::{CloseHandle, HANDLE, INVALID_HANDLE_VALUE};
+use windows_sys::Win32::Foundation::{
+    CloseHandle, ERROR_SERVICE_DOES_NOT_EXIST, HANDLE, INVALID_HANDLE_VALUE,
+};
 use windows_sys::Win32::Storage::FileSystem::{
     CreateFileW, FILE_SHARE_READ, FILE_SHARE_WRITE, OPEN_EXISTING,
 };
 use windows_sys::Win32::System::IO::DeviceIoControl;
+use windows_sys::Win32::System::Services::{
+    CloseServiceHandle, OpenSCManagerW, OpenServiceW, SC_MANAGER_CONNECT, SERVICE_QUERY_CONFIG,
+};
+use windows_sys::core::w;
 
 use ccc_core::msr::{MsrAccess, PAWNIO_DEVICE_PATH};
 const IOCTL_PIO_LOAD_BINARY: u32 = (41394 << 16) | (0x821 << 2);
@@ -29,6 +34,28 @@ unsafe impl Send for PawnIo {}
 unsafe impl Sync for PawnIo {}
 
 impl PawnIo {
+    pub fn service_installed() -> Result<bool> {
+        unsafe {
+            let manager = OpenSCManagerW(std::ptr::null(), std::ptr::null(), SC_MANAGER_CONNECT);
+            if manager.is_null() {
+                return Err(std::io::Error::last_os_error()).context("连接服务管理器失败");
+            }
+            let service = OpenServiceW(manager, w!("PawnIO"), SERVICE_QUERY_CONFIG);
+            let error = std::io::Error::last_os_error();
+            if !service.is_null() {
+                CloseServiceHandle(service);
+            }
+            CloseServiceHandle(manager);
+            if !service.is_null() {
+                return Ok(true);
+            }
+            if error.raw_os_error() == Some(ERROR_SERVICE_DOES_NOT_EXIST as i32) {
+                return Ok(false);
+            }
+            Err(error).context("查询 PawnIO 服务失败")
+        }
+    }
+
     pub fn open_with_intel_msr() -> Result<Self> {
         let handle = unsafe {
             CreateFileW(
@@ -42,8 +69,12 @@ impl PawnIo {
             )
         };
         if handle == INVALID_HANDLE_VALUE {
-            return Err(std::io::Error::last_os_error())
-                .context("打开 \\\\.\\PawnIO 失败（检查安装状态与权限）");
+            let error = std::io::Error::last_os_error();
+            if matches!(Self::service_installed(), Ok(false)) {
+                return Err(error)
+                    .context("PawnIO 服务未安装；请重新运行 Colorful Control Center 安装程序");
+            }
+            return Err(error).context("打开 \\\\.\\PawnIO 失败（检查安装状态与权限）");
         }
         let this = Self { handle };
         let blob = include_bytes!("../../assets/IntelMSR.bin");

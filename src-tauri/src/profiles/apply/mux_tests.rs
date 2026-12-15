@@ -190,5 +190,3 @@ fn missing_injected_io_refuses_before_native_access() {
 
 #[path = "mux_application_tests.rs"]
 mod application;
-#[path = "mux_process_tests.rs"]
-mod process;

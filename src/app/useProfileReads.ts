@@ -6,7 +6,8 @@ export interface ProfileSelection { file: ProfileFile; modeTarget: OemModeTarget
 export async function loadBackgroundProfile(name: string): Promise<ProfileSelection> {
   const file = await loadProfile(name);
   const [mode, display, gpuPower, graphicsMode] = await Promise.allSettled([
-    file.settings.oemPowerMode == null && file.settings.fanOffsetPct == null ? Promise.resolve(null) : previewProfileAuthorization(file.settings),
+    file.settings.oemPowerMode == null && file.settings.fanOffsetPct == null && !file.settings.fanRpmCurves
+      ? Promise.resolve(null) : previewProfileAuthorization(file.settings),
     file.settings.display == null ? Promise.resolve(null) : previewProfileDisplay(file.settings),
     file.settings.gpuPower == null ? Promise.resolve(null) : previewProfileGpuPower(file.settings),
     file.settings.graphicsMode == null ? Promise.resolve(null) : previewProfileGraphicsMode(file.settings),
@@ -23,8 +24,13 @@ export async function loadBackgroundProfile(name: string): Promise<ProfileSelect
     graphicsModeError: graphicsMode.status === "rejected" ? String(graphicsMode.reason) : file.settings.graphicsMode != null && !graphicsModeReview ? "当前设备不能预览此档案的显卡模式" : null };
 }
 
+export function rejectedProfiles(files: string[]) {
+  return files.length ? `档案格式不受支持，已保留原文件，请换名重新保存：${files.join("、")}` : null;
+}
+
 export function useProfileList(active: boolean, reportError: (error: string | null) => void) {
   const [profiles, setProfiles] = useState<ProfileMeta[]>([]);
+  const [rejected, setRejected] = useState<string[]>([]);
   const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
   const generation = useRef(0);
   const reload = useCallback(async () => {
@@ -32,7 +38,12 @@ export function useProfileList(active: boolean, reportError: (error: string | nu
     setStatus("loading");
     try {
       const next = await listProfiles();
-      if (id === generation.current) { setProfiles(next); setStatus("ready"); reportError(null); }
+      if (id === generation.current) {
+        setProfiles(next.profiles);
+        setRejected(next.rejected);
+        setStatus("ready");
+        reportError(null);
+      }
     } catch (error) {
       if (id === generation.current) { setStatus("error"); throw error; }
     }
@@ -42,5 +53,5 @@ export function useProfileList(active: boolean, reportError: (error: string | nu
     void reload().catch((error) => reportError(String(error)));
     return () => { ++generation.current; };
   }, [active, reload, reportError]);
-  return { profiles, reload, status };
+  return { profiles, rejected, reload, status };
 }

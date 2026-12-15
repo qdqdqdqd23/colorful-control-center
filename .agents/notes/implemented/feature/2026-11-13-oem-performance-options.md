@@ -2,6 +2,8 @@
 
 Status: implemented
 
+> 2026-12-15 历史范围说明：软件风扇、软件会话、独立风扇监护及相关字段已移除；现行契约见 implemented/architecture/2026-12-15-fan-single-source-refactor.md。
+
 ## 问题
 
 原厂FnKey.Features.SetPowerMode及CC40.Interface_Fan确认Turbo保存page4 offset8、DTT保存page1 offset32，再发送cmd121/sub25的性能模式2及0x40/0x80位；Turbo操作还重置风扇到自动。最初模式代码只保留字段，缺少编辑入口及完整恢复。研究目录实验性cc3不再作为原厂来源。TurboFan不能标为Intel CPU睿频开关。

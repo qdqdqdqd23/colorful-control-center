@@ -19,6 +19,7 @@ pub(crate) use apply::review::{ManualPreview, preview_manual};
 pub(crate) use apply::fan_offset::OffsetReview;
 pub(crate) use devices::Devices;
 use listing::Listing;
+pub(crate) use listing::ProfileCatalog;
 pub(crate) use preview::preview_authorization;
 #[cfg(test)]
 pub(crate) use preview::preview_mode;
@@ -81,7 +82,7 @@ pub(crate) fn import(json: &str) -> Result<ProfileFile> {
         }
     })?;
     source.report_legacy_targets();
-    source.into_current()
+    Ok(source.file)
 }
 
 pub(crate) fn profiles_dir(app: &tauri::AppHandle) -> Result<std::path::PathBuf> {
@@ -169,17 +170,12 @@ fn save_in(
 fn check_revision(path: &Path, name: &str, expected: Option<&str>) -> Result<()> {
     match std::fs::read(path) {
         Ok(bytes) => {
-            let source = migration::decode(&bytes);
-            if source
-                .as_ref()
-                .is_ok_and(|source| source.file.name == name && source.dust_only())
-            {
-                bail!("同名旧档案仅包含已移除的除尘计划，请使用其他名称，原档案将保留");
-            }
+            let file = migration::decode(&bytes)
+                .context("同名档案无法读取，请使用其他名称，原档案将保留")?
+                .file;
             let Some(expected) = expected else {
                 bail!("已存在同名档案，请重新读取并确认覆盖");
             };
-            let file = source.context("当前档案损坏")?.into_current()?;
             if file.name != name || authorization::digest(&file)? != expected {
                 bail!("档案已变化，请重新读取并确认");
             }
@@ -195,12 +191,13 @@ fn check_revision(path: &Path, name: &str, expected: Option<&str>) -> Result<()>
     }
 }
 
-pub fn list(app: &tauri::AppHandle) -> Result<Vec<ProfileMeta>> {
-    list_in(&profiles_dir(app)?)
+pub(crate) fn list(app: &tauri::AppHandle) -> Result<ProfileCatalog> {
+    lock_storage()?.read(&profiles_dir(app)?)
 }
 
+#[cfg(test)]
 fn list_in(dir: &Path) -> Result<Vec<ProfileMeta>> {
-    lock_storage()?.read(dir)
+    Ok(lock_storage()?.read(dir)?.profiles)
 }
 
 pub fn load(app: &tauri::AppHandle, name: &str) -> Result<ProfileFile> {
@@ -208,7 +205,7 @@ pub fn load(app: &tauri::AppHandle, name: &str) -> Result<ProfileFile> {
 }
 
 fn load_from(dir: &Path, name: &str) -> Result<ProfileFile> {
-    read_source(dir, name)?.into_current()
+    Ok(read_source(dir, name)?.file)
 }
 
 fn read_source(dir: &Path, name: &str) -> Result<migration::DecodedProfile> {

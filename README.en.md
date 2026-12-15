@@ -3,16 +3,16 @@
 <h1 align="center">Colorful Control Center</h1>
 
 <p align="center">An unofficial, open-source Windows control center for Colorful gaming laptops</p>
-<p align="center"><strong>3.0.3</strong></p>
+<p align="center"><strong>3.0.4</strong></p>
 <p align="center"><a href="https://github.com/y4Nkk/colorful-control-center/releases/latest">Download for Windows x64</a> · <a href="README.md">简体中文</a></p>
 
 Monitor your CPU, GPU, fans, battery and storage. Tune supported performance, cooling, lighting and display settings, then save the combinations you use as local profiles.
 
 ## Download and compatibility
 
-The app targets Windows x64 on Colorful gaming laptops based on Clevo or LCFC chassis. The development reference is the Colorful 将星 X15 AT 23. Available controls vary by model, firmware and drivers. OEM controls require the matching InsydeDCHU components. Some live CPU tuning requires PawnIO.
+The app targets Windows x64 on Colorful gaming laptops based on Clevo or LCFC chassis. The development reference is the Colorful 将星 X15 AT 23. Available controls vary by model, firmware and drivers. Setup bundles official PawnIO and installs it when missing. OEM controls load `InsydeDCHU.dll` from the installed `CCDCHUService` driver package supplied by Windows Update or an OEM package; key mapping still requires the separately licensed OEM filter driver package.
 
-Download `ColorfulControlCenter_3.0.3_x64-setup.exe` from the [latest release](https://github.com/y4Nkk/colorful-control-center/releases/latest) and verify it against `SHA256SUMS.txt`. Setup requires .NET Framework 4.8.1 and can download WebView2 when needed. Existing users can check for updates in Settings → About.
+Download `ColorfulControlCenter_3.0.4_x64-setup.exe` from the [latest release](https://github.com/y4Nkk/colorful-control-center/releases/latest) and verify it against `SHA256SUMS.txt`. Setup requires .NET Framework 4.8.1 and can download WebView2 when needed. Existing users can check for updates in Settings → About.
 
 ## Screenshots
 
@@ -49,7 +49,7 @@ The desktop screenshots were captured from a 3.0.0 build using simulated hardwar
 ## Documentation
 
 - [Installation, upgrades and common questions (Chinese)](docs/getting-started.md)
-- [3.0.3 release notes (Chinese)](CHANGELOG.md)
+- [3.0.4 release notes (Chinese)](CHANGELOG.md)
 - [Hardware and installer validation checklist](docs/acceptance-checklist.md)
 - [Development and builds](docs/development.md) · [UI design](DESIGN.md) · [Hardware architecture](docs/design.md)
 - [Report an issue](https://github.com/y4Nkk/colorful-control-center/issues/new/choose) · [GPL-3.0 license](LICENSE)

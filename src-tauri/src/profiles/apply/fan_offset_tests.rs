@@ -48,11 +48,14 @@ fn import_and_background_authorization_bind_only_explicit_portable_offset_target
     let previous = profiles::authorization::Binding::reviewed(&file, None).unwrap();
     assert_eq!(
         previous.digest,
-        "d6497a79e44e3ebfa7fe1f576324b81b47f0fc0915379fefba86958d851759d5"
+        "f8043975be0cb9e417a6e47e38528f857f6044b6ea6196f0d1110f4b1378b16b"
     );
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("Offset.json");
     std::fs::write(&path, serde_json::to_vec(&file).unwrap()).unwrap();
+    let mut obsolete = previous.clone();
+    obsolete.digest = "d6497a79e44e3ebfa7fe1f576324b81b47f0fc0915379fefba86958d851759d5".into();
+    assert!(obsolete.load(dir.path()).is_err());
     assert!(
         previous
             .load(dir.path())
@@ -263,11 +266,11 @@ fn startup_and_automatic_applications_bind_the_explicit_offset_and_take_a_fresh_
 #[test]
 fn rpm_portable_profile_compensates_applied_points_when_a_later_target_fails() {
     let f = Fixture::new();
-    fan_transaction_tests::install_rpm_tables(&f);
-    let mut points = fanctl::rpm::read(&f.hal).unwrap()[0].points;
-    points[0].rpm_pct = 25;
+    let initial = fan_transaction_tests::install_rpm_tables(&f);
+    let mut points = fanctl::rpm::read(&f.hal).unwrap()[0].curve;
+    points.points[0].rpm = 1250;
+    points.points[0].down_rpm = 1250;
     let curves = [("cpu".to_string(), points)].into();
-    let initial = fanctl::rpm::AppliedCurves::load(&f.hal).unwrap();
     f.device.0.lock().unwrap().fail_gpu = true;
     let settings = ProfileSettings {
         fan_rpm_curves: Some(curves),
@@ -282,7 +285,7 @@ fn rpm_portable_profile_compensates_applied_points_when_a_later_target_fails() {
     assert!(
         steps
             .iter()
-            .any(|s| s.step == "恢复已应用的十级 RPM 曲线" && s.ok)
+            .any(|s| s.step == "恢复风扇" && s.ok)
     );
-    assert!(fanctl::rpm::AppliedCurves::load(&f.hal).unwrap() == initial);
+    assert_eq!(f.device.0.lock().unwrap().policy_tables[&40], initial);
 }

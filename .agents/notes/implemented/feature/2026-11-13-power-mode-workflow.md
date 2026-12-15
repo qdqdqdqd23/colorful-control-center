@@ -2,6 +2,8 @@
 
 Status: implemented
 
+> 2026-12-15 历史范围说明：软件风扇、软件会话、独立风扇监护及相关字段已移除；现行契约见 implemented/architecture/2026-12-15-fan-single-source-refactor.md。
+
 ## 问题
 
 路线表的性能调校仍有代码缺口：只发送 cmd121/sub25，没有 FnKey.OnChangePowerMode 的分模式风扇、ASPM 和 Windows 电源计划联动。用户明确要求继续完成全部代码，不以真机验收缺失停工。

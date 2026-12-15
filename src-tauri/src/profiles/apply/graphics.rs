@@ -80,11 +80,6 @@ impl Plan {
                 .transpose(),
         }
     }
-    pub fn needs_fan_snapshot(&self) -> bool {
-        self.power
-            .as_ref()
-            .is_some_and(|r| !r.target.enabled && r.software_fan_running)
-    }
     pub fn authorize(&self, devices: &Scopes<'_>, mode: Option<&links::Plan>) -> Result<()> {
         if let Some(stages) = self.stages(mode)? {
             devices.mode.freeze_requests(stages.requests())?;
@@ -160,10 +155,8 @@ impl Plan {
     }
     pub fn close(
         &self,
-        hal: &Hal,
         devices: &Scopes<'_>,
         mode: Option<&links::Plan>,
-        fan_touched: &mut bool,
         steps: &mut Vec<ApplyStep>,
         permit: &mut dyn FnMut() -> Result<()>,
     ) -> Result<()> {
@@ -175,10 +168,6 @@ impl Plan {
             return Ok(());
         }
         permit()?;
-        if fanctl::software::active(hal)? {
-            *fan_touched = true;
-            stage(steps, "退出软件风扇", fanctl::software::stop_safely(hal))?;
-        }
         stage(
             steps,
             "独显节点与自动关断策略",
@@ -187,16 +176,12 @@ impl Plan {
     }
     pub fn recheck(
         &self,
-        hal: &Hal,
         devices: &Scopes<'_>,
         mode: Option<&links::Plan>,
     ) -> Result<()> {
         if let Some(graph) = self.stages(mode)? {
             if devices.mode.context.device()?.as_ref() != Some(&graph.final_device()) {
                 bail!("档案独显最终状态或显示用途已变化");
-            }
-            if !graph.final_device().enabled && fanctl::software::active(hal)? {
-                bail!("独显关闭后，软件调速仍在运行或尚未确认退出");
             }
         }
         Ok(())

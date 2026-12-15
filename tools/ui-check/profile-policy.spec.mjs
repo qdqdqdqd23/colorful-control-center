@@ -71,10 +71,10 @@ test("暂停和停用保留已授权规则，继续直接核对保存绑定", as
   expect(await calls(page, "apply_profile")).toHaveLength(0);
 });
 
-test("旧版正常档案保留自动授权，档案变更后必须重新确认", async ({ page }) => {
+test("空灯条旧字段的档案保留自动授权，档案变更后必须重新确认", async ({ page }) => {
   const legacyDigest = await page.evaluate(async () => {
     const data = window.__uiFixture;
-    const [profile] = await window.__TAURI_INTERNALS__.invoke("list_profiles");
+    const { profiles: [profile] } = await window.__TAURI_INTERNALS__.invoke("list_profiles");
     const digest = "a".repeat(64);
     data.legacyBindingDigests = { [profile.revision]: digest };
     data.powerPolicy.record.ac = { profile: profile.name, digest, mode: null };

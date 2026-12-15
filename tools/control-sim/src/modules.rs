@@ -38,5 +38,3 @@ pub(crate) mod powerctl;
 mod profile_model;
 #[path = "../../../src-tauri/src/storage.rs"]
 pub(crate) mod storage;
-#[path = "../../../src-tauri/src/watchdog.rs"]
-pub(crate) mod watchdog;

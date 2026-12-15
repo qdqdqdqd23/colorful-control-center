@@ -110,8 +110,9 @@ fn failed_activation_keeps_saved_rpm_curves_available_for_retry() {
     let store = Store(dir.path().join("custom.json"));
     let _write = f.hal.begin_write().unwrap();
     let profile = fanctl::read_profile(&f.hal).unwrap();
-    let mut points = profile.rpm_fans[0].points;
-    points[0].rpm_pct = 20;
+    let mut points = profile.rpm_fans[0].curve;
+    points.points[0].rpm = 1000;
+    points.points[0].down_rpm = 1000;
     let changes = Curves::RpmTable {
         curves: [("cpu".into(), points)].into(),
     };
@@ -135,8 +136,8 @@ fn failed_activation_keeps_saved_rpm_curves_available_for_retry() {
     store.select_mode(&f.hal, 6).unwrap();
     let actual = fanctl::read_profile(&f.hal).unwrap();
     assert_eq!(actual.current_mode, 6);
-    assert_eq!(actual.rpm_fans[0].points, points);
-    assert_eq!(actual.rpm_fans[1].points, profile.rpm_fans[1].points);
+    assert_eq!(actual.rpm_fans[0].curve, points);
+    assert_eq!(actual.rpm_fans[1].curve, profile.rpm_fans[1].curve);
     assert!(!store.read(&f.hal).unwrap().custom.unwrap().pending);
 }
 
@@ -333,7 +334,7 @@ fn panel_preset_and_profile_activate_existing_rpm_stop_level_as_is() {
         let _write = f.hal.begin_write().unwrap();
         assert_eq!(fanctl::set_mode(&f.hal, 6).unwrap(), 6);
         assert_eq!(
-            fanctl::read_profile(&f.hal).unwrap().rpm_fans[0].points[0].rpm_pct,
+            fanctl::read_profile(&f.hal).unwrap().rpm_fans[0].curve.points[0].rpm,
             0
         );
         fanctl::set_mode(&f.hal, 0).unwrap();
@@ -360,22 +361,28 @@ fn panel_preset_and_profile_activate_existing_rpm_stop_level_as_is() {
 }
 
 pub(super) fn install_rpm_tables(f: &Fixture) -> [u8; 256] {
-    let mut table = [0; 112];
-    table[10..12].copy_from_slice(&5000u16.to_be_bytes());
-    let points = std::array::from_fn(|i| ccc_core::rpm::RpmPoint {
-        temp_c: [35, 40, 45, 50, 60, 65, 70, 80, 90, 100][i],
-        rpm_pct: [20, 30, 40, 45, 50, 60, 70, 80, 90, 100][i],
-    });
+    let temperatures = [35, 40, 45, 50, 60, 65, 70, 80, 90, 100];
+    let rpms: [u16; 10] = [0, 1500, 2003, 2250, 2500, 3000, 3500, 4000, 4500, 5000];
     let mut response = [0; 256];
     for index in 0..2 {
-        let mut recorded = ccc_core::rpm::encode_curve(&table, index, 3, &points).unwrap();
-        recorded[42..44].fill(0);
-        recorded[62..64].fill(0);
+        let start = index * 128;
+        let recorded = &mut response[start..start + 112];
+        recorded[0] = 128 + index as u8 * 16 + 3;
+        recorded[10..12].copy_from_slice(&5000u16.to_be_bytes());
+        for level in 0..10 {
+            recorded[32 + level] = temperatures[level];
+            recorded[22 + level] = if level == 0 {
+                0
+            } else {
+                temperatures[level - 1] + 1
+            };
+            let rpm = rpms[level].to_be_bytes();
+            recorded[62 + level * 2..64 + level * 2].copy_from_slice(&rpm);
+            recorded[42 + level * 2..44 + level * 2].copy_from_slice(&rpm);
+        }
         recorded[82..92].fill(26);
         recorded[92..102].fill(10);
         recorded[102..112].fill(0x61);
-        let start = index * 128;
-        response[start..start + recorded.len()].copy_from_slice(&recorded);
     }
     let mut state = f.device.0.lock().unwrap();
     state.bios[20] = 0x10;

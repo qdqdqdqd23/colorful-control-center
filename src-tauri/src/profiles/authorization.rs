@@ -47,7 +47,7 @@ impl Binding {
         self.validate()?;
         let source = read_source(dir, &self.profile)?;
         let matches_legacy = source.legacy_binding_digest() == Some(self.digest.as_str());
-        let file = source.into_current()?;
+        let file = source.file;
         let matches_file = digest(&file)? == self.digest || matches_legacy;
         if !matches_file || file.settings.oem_power_mode.is_some() != self.mode.is_some() {
             bail!("档案内容已变化，请重新预览并确认后台规则");

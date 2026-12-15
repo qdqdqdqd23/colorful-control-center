@@ -174,7 +174,7 @@ fn production_controller_uses_only_injected_power_and_exact_oem_cache_fields() {
         unexpected: vec![],
     })));
     CURRENT.set(Some(memory.clone()));
-    let mut hal = Hal::test_instance(Dchu::test_io(packet, read, send, write), None);
+    let mut hal = Hal::test_instance(Dchu::test_io(packet, read, send, write));
     hal.system_power = memory.clone();
     let controller = Controller::new(temp.path().join("recovery.json"));
     let identity = controller.read(&hal).unwrap().identity.unwrap();

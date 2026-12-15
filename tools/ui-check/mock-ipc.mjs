@@ -34,8 +34,8 @@ function fixtureData() {
     preferences: { theme: "light", interfaceFont: "system", interfaceScale: 100, motion: "reduce", closeBehavior: "hideToTray",
       alwaysOnTop: false, startMinimized: false, closeOemOnStartup: true, startupPage: "dashboard", globalShortcut: "", runtimeLogLevel: "info", hardwareAcceleration: true },
     profile: { version: 1, name: "隔离档案", savedAtMs: 1, settings }, otherProfiles: [],
-    fan: { software: null, curveKind: "twoPoint", rpmFans: [], availableModes: [0, 1, 6], fanCount: 1,
-      customSupported: true, curveReadError: null, currentMode: 0, offsetPct: 0, offsetBlockedReason: null, warnings: ["隔离风扇诊断"], safetyStatus: "已读取", blockedReason: null,
+    fan: { curveKind: "twoPoint", rpmFans: [], availableModes: [0, 1, 6], fanCount: 1,
+      customSupported: true, curveReadError: null, currentMode: 0, offsetPct: 0, offsetBlockedReason: null, warnings: ["隔离风扇诊断"], blockedReason: null,
       fans: [{ id: "cpu", present: true, t1: 30, d1Pct: 20, t2: 60, d2Pct: 50, t3: 90, d3Pct: 99, t4: 100, d4Pct: 100 }] },
     power: { pl1W: 65, pl2W: 100, plTimeS: 28, coreOffsetMv: 0, gtOffsetMv: 0, defaultPl1W: 65, defaultPl2W: 100,
       defaultCoreOffsetMv: 0, msrRuntimeAvailable: true, msrRuntimeError: null, runtimeWarnings: [], warnings: ["隔离功耗诊断"],
@@ -153,7 +153,9 @@ function installIpc() {
           if (!custom || args.expectedRevision !== custom.revision) return { ok: false, message: "风扇曲线配置已变化，请重新打开编辑" };
           if (data.fanWriteFault === command) return { ok: false, message: "隔离曲线保存失败" };
           const { kind, curves } = args.changes;
-          data.customFanCurves = { kind, curves: { ...(data.customFanCurves?.kind === kind ? data.customFanCurves.curves : {}), ...curves } };
+          const next = { kind, curves: { ...(data.customFanCurves?.kind === kind ? data.customFanCurves.curves : {}), ...curves } };
+          applyFanTargets(data, next, true);
+          data.customFanCurves = next;
           return { ok: true, message: "自定义曲线已保存" };
         }
         case "set_fan_mode": {
@@ -170,38 +172,26 @@ function installIpc() {
             return { ok: false, message: "风扇曲线配置已变化，请重新选择自定义档位" };
           if (mode === 8 && fan.customBlockedReason && !fan.curveReadError) return { ok: false, message: "风扇加速与寂静模式不能同时开启" };
           if (data.fanWriteFault === command) return { ok: false, message: "隔离风扇写入失败" };
-          if (mode === 6 && fan.custom.saved) {
+          if (mode === 6 && fan.custom.saved && (fan.currentMode !== 6 || fan.custom.pending)) {
             applyFanTargets(data, fan.custom.saved);
-            if (fan.curveKind === "rpmTable")
-              (data.appliedRpmCurves ??= {})[data.performanceOptions.currentMode] = structuredClone(fan.custom.saved.curves);
           }
           data.fan.currentMode = mode === 0 && data.fanReportsSilentOnAuto ? 2 : mode;
-          data.fan.software = null;
           if (data.performanceOptions.currentMode === 2 && data.performanceFanMode !== null) data.performanceFanMode = mode === 1 ? 0 : mode;
           return { ok: true, message: "风扇模式已写入" };
         }
         case "set_fan_offset": {
-          const { expected, pct, modeChange } = args.request;
+          const { expected, pct } = args.request;
           const fan = fanView(data);
-          if (modeChange === undefined) throw new Error("缺少本次切档选择");
+          if (Object.keys(args.request).sort().join(",") !== "expected,pct" || !Number.isInteger(pct) || pct < 0 || pct > 100)
+            throw new Error("风扇偏移参数无效");
           if (fan.offsetBlockedReason) throw new Error(fan.offsetBlockedReason);
           if (fan.currentMode !== expected.mode) throw new Error("风扇档位已变化，请重新调整");
           if (fan.offsetSlot !== expected.slot) throw new Error("风扇偏移记忆槽已变化，请重新调整");
           if (fan.offsetPct !== expected.offsetPct) throw new Error("风扇偏移已变化，请重新调整");
-          if (modeChange && (modeChange.expectedRevision !== fan.modeRevision || modeChange.customRevision !== null ||
-              ![0, 1].includes(modeChange.mode) || modeChange.mode === fan.selectedMode || !fan.availableModes.includes(modeChange.mode))) {
-            throw new Error("风扇控制来源已变化，请重新调整");
-          }
           if (data.fanWriteFault === command) throw new Error("隔离风扇写入失败");
-          if (pct > fan.offsetPct && data.fanUnreachedModes?.includes(modeChange?.mode ?? fan.selectedMode)) {
-            return { kind: "unreached", message: "实测转速未达目标。CPU 4700 → 4700 RPM。已恢复原设置。", canTryMode: true };
-          }
-          if (modeChange) data.fan.currentMode = modeChange.mode === 0 && data.fanReportsSilentOnAuto ? 2 : modeChange.mode;
-          if (modeChange?.mode !== 1) {
-            data.fan.offsetPct = data.fanSavedOffset = pct;
-            if (fan.offsetSlot !== null) (data.fanSavedOffsets ??= {})[fan.offsetSlot] = pct;
-          }
-          return { kind: "applied", message: pct > fan.offsetPct ? "实测转速已达目标" : "风扇偏移已保存" };
+          data.fan.offsetPct = data.fanSavedOffset = pct;
+          if (fan.offsetSlot !== null) (data.fanSavedOffsets ??= {})[fan.offsetSlot] = pct;
+          return { ok: true, message: `已保存风扇偏移 ${pct}%` };
         }
         case "read_power_profile": return structuredClone(data.power);
         case "apply_saved_cpu": case "apply_runtime_cpu": {

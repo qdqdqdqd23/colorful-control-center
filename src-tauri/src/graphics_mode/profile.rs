@@ -34,7 +34,6 @@ impl Target {
 pub(crate) struct Review {
     pub before: Profile,
     pub target: u8,
-    pub software_fan_running: bool,
 }
 pub(super) fn known(p: &Preview) -> u8 {
     p.loaded
@@ -54,16 +53,4 @@ pub(super) fn capture(p: &Preview) -> Result<Target> {
         available_mask: p.observed.available_mask,
         mode: known(p),
     })
-}
-impl Review {
-    pub fn changes(&self) -> bool {
-        let known = self
-            .before
-            .last_request
-            .as_ref()
-            .filter(|request| request.verification == Verification::PendingReboot)
-            .map(|request| request.target)
-            .or_else(|| self.before.current.as_ref().map(|current| current.mode));
-        known != Some(self.target)
-    }
 }

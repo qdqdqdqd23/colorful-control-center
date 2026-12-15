@@ -60,7 +60,7 @@ fn driver_change_after_options_or_mode_preparation_refuses_all_target_outputs() 
             let plan = boost::Plan::prepare(&f.hal, &values(false, true), None).unwrap();
             available.store(false, std::sync::atomic::Ordering::SeqCst);
             assert!(
-                plan.execute(&f.hal, false, &mut boost::Change::default())
+                plan.execute(&f.hal, &mut boost::Change::default())
                     .is_err()
             );
         }
@@ -96,7 +96,7 @@ fn windows_plan_is_reviewed_and_remembered_only_by_a_complete_preset() {
         } else {
             let plan = boost::Plan::prepare(&f.hal, &values(false, true), None).unwrap();
             f.device.0.lock().unwrap().active_plan = crate::hal::power_plan::SCHEMES[1];
-            plan.execute(&f.hal, false, &mut boost::Change::default())
+            plan.execute(&f.hal, &mut boost::Change::default())
                 .unwrap();
             let state = f.device.0.lock().unwrap();
             assert_eq!(state.active_plan, crate::hal::power_plan::SCHEMES[1]);
@@ -146,12 +146,11 @@ fn an_old_uncombined_mode_preview_does_not_authorize_new_option_bits() {
 }
 
 #[test]
-fn active_turbo_conflict_is_mode_dependent_and_zero_write_for_software_curves() {
+fn active_turbo_conflict_is_mode_dependent_and_zero_write_for_custom_curves() {
     let f = setup();
-    let curves = serde_json::from_value(json!({"cpu":{"points":[{"tempC":40,"dutyPct":30},{"tempC":95,"dutyPct":100}],"hysteresisC":3,"rampPctPerS":10}})).unwrap();
     let mut settings = wanted(true, false);
     settings.oem_power_mode = Some(2);
-    settings.fan_software_curves = Some(curves);
+    settings.fan_mode = Some(fanctl::FAN_MODE_CUSTOM);
     assert!(apply_settings(&f.hal, &f.gpu, f.devices(), &settings).is_err());
     assert!(f.device.0.lock().unwrap().events.is_empty());
     settings.oem_power_mode = Some(3);
@@ -201,7 +200,7 @@ fn independent_options_can_execute_and_restore_while_calibration_owns_the_window
     assert!(boost::read(&f.hal).unwrap().blocked_reason.is_none());
     let plan = boost::Plan::prepare(&f.hal, &values(false, true), None).unwrap();
     let mut change = boost::Change::default();
-    plan.execute(&f.hal, true, &mut change).unwrap();
+    plan.execute(&f.hal, &mut change).unwrap();
     assert!(boost::read(&f.hal).unwrap().dtt_active);
     plan.rollback(&f.hal, &mut change, true).unwrap();
     assert!(!boost::read(&f.hal).unwrap().dtt_active && !change.dirty());

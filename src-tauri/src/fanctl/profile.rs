@@ -1,4 +1,3 @@
-use crate::hal::SOFTWARE_FAN_IDLE_STATUS;
 use anyhow::{Result, anyhow, bail};
 use ccc_core::{
     fan::{
@@ -100,9 +99,6 @@ pub struct FanPointSet {
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct FanProfile {
-    #[serde(skip)]
-    pub software_supported: bool,
-    pub software: Option<ccc_core::software_fan::Curves>,
     pub curve_kind: CurveKind,
     pub rpm_fans: Vec<super::rpm::RpmFan>,
     pub available_modes: Vec<u8>,
@@ -120,7 +116,6 @@ pub struct FanProfile {
     pub offset_blocked_reason: Option<String>,
     pub fans: Vec<FanPointSet>,
     pub warnings: Vec<String>,
-    pub safety_status: String,
     pub blocked_reason: Option<String>,
 }
 
@@ -168,8 +163,6 @@ pub fn decode(package: &[u8; 256], capabilities: &[u8]) -> Result<FanProfile> {
         };
     let current_mode = decode_oem_fan_mode(package[14]).map_err(anyhow::Error::msg)?;
     Ok(FanProfile {
-        software_supported: false,
-        software: None,
         curve_kind: if rpm_layout {
             CurveKind::RpmTable
         } else {
@@ -201,7 +194,6 @@ pub fn decode(package: &[u8; 256], capabilities: &[u8]) -> Result<FanProfile> {
                 .into(),
             ]
         },
-        safety_status: SOFTWARE_FAN_IDLE_STATUS.into(),
         blocked_reason: None,
     })
 }
@@ -255,19 +247,12 @@ pub fn prepare(
     }
     let mut inputs = [None; 3];
     for (index, set) in profile.fans.iter().enumerate() {
-        let Some(mut points) = wanted[index] else {
+        let Some(points) = wanted[index] else {
             continue;
         };
         if !set.present {
             bail!("{} 风扇不存在", set.id);
         }
-        points.t2 = points.t2.round();
-        points.t3 = points.t3.round();
-        points.d2 = points.d2.round();
-        points.d3 = points.d3.round();
-        points.t1 = points.t1.map(f64::round);
-        points.d1 = points.d1.map(f64::round);
-        points.t4 = points.t4.map(f64::round);
         let input = OemFanCurveInput {
             anchors: OemFanAnchors {
                 t1: set.t1,

@@ -96,7 +96,6 @@ pub(crate) struct Review {
     pub resume_ac: Option<Target>,
     pub resume_battery: Option<Target>,
     pub targets: Vec<Target>,
-    pub software_fan_active: bool,
     pub current_energy: energy::State,
     pub dc_mode_power: bool,
     pub gpu: gpu::Review,
@@ -188,7 +187,7 @@ impl Review {
         .as_ref()
     }
 }
-fn review(evidence: &Evidence, software_fan_active: bool) -> Result<Option<Review>> {
+fn review(evidence: &Evidence) -> Result<Option<Review>> {
     let mut normalized = evidence.clone();
     for target in &mut normalized.targets {
         target.ac_mode = None;
@@ -249,7 +248,6 @@ fn review(evidence: &Evidence, software_fan_active: bool) -> Result<Option<Revie
         resume_ac,
         resume_battery,
         targets: evidence.targets.clone(),
-        software_fan_active,
         current_energy: evidence.energy,
         dc_mode_power: evidence.model.dc_mode_power,
         gpu,
@@ -372,7 +370,6 @@ pub(crate) fn read(
         ac_mode,
         available_modes,
         targets,
-        software_active,
         blocked_reason,
         energy,
         ..
@@ -394,7 +391,6 @@ pub(crate) fn read(
             gpu_devices,
             clocks,
         },
-        software_active,
     )
 }
 

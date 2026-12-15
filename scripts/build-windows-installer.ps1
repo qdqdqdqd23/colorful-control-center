@@ -16,14 +16,42 @@ function Resolve-InstallerMSBuild {
 }
 
 function Assert-InstallerPackage {
-  param([string]$Output, [string]$EnginePath, [string]$ApplicationPath, [string]$BuildDirectory)
+  param([string]$Output, [string]$EnginePath, [string]$ApplicationPath, [string]$PawnIoSetup, [string]$BuildDirectory)
   $csc = Join-Path $env:WINDIR 'Microsoft.NET/Framework64/v4.0.30319/csc.exe'
   $source = (Resolve-Path -LiteralPath tools/installer-check/VerifyPackage.cs).Path
   $verifier = Join-Path $BuildDirectory 'verify-package.exe'
   & $csc /nologo /target:exe /platform:x64 "/out:$verifier" $source
   if ($LASTEXITCODE -ne 0) { throw 'Package verifier compilation failed.' }
-  & $verifier $Output $EnginePath $ApplicationPath $BuildDirectory
+  & $verifier $Output $EnginePath $ApplicationPath $BuildDirectory $PawnIoSetup
   if ($LASTEXITCODE -ne 0) { throw 'Embedded package verification failed.' }
+}
+
+function Get-PawnIoInstaller {
+  $resourceRoot = [IO.Path]::GetFullPath((Join-Path $PWD 'src-tauri/resources'))
+  $directory = Join-Path $resourceRoot 'drivers/pawnio'
+  $manifest = Get-Content -LiteralPath (Join-Path $directory 'manifest.json') -Raw | ConvertFrom-Json
+  $path = (Resolve-Path -LiteralPath (Join-Path $directory $manifest.installer)).Path
+  $hash = (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash.ToLowerInvariant()
+  if ($hash -ne $manifest.sha256) { throw 'PawnIO installer digest does not match the pinned manifest.' }
+  $signature = Get-AuthenticodeSignature -LiteralPath $path
+  if ($signature.Status -ne 'Valid') { throw "PawnIO installer signature is not valid: $($signature.Status)" }
+  if (-not $manifest.materials -or $manifest.materials.Count -eq 0) {
+    throw 'PawnIO manifest is missing bundled source and license materials.'
+  }
+  $rootPrefix = $resourceRoot.TrimEnd([IO.Path]::DirectorySeparatorChar) + [IO.Path]::DirectorySeparatorChar
+  foreach ($material in $manifest.materials) {
+    $materialPath = [IO.Path]::GetFullPath((Join-Path $resourceRoot $material.path))
+    if (-not $materialPath.StartsWith($rootPrefix, [StringComparison]::OrdinalIgnoreCase)) {
+      throw "PawnIO material path leaves the resource directory: $($material.path)"
+    }
+    if (-not (Test-Path -LiteralPath $materialPath -PathType Leaf)) {
+      throw "PawnIO material is missing: $($material.path)"
+    }
+    if ((Get-FileHash -LiteralPath $materialPath -Algorithm SHA256).Hash.ToLowerInvariant() -ne $material.sha256) {
+      throw "PawnIO material digest does not match the pinned manifest: $($material.path)"
+    }
+  }
+  return [pscustomobject]@{ Path = $path; Manifest = $manifest }
 }
 
 function Read-InstallerPayload {
@@ -119,23 +147,25 @@ function Build-InstallerShell {
   $payload = Read-InstallerPayload $EnginePath $attempt $package.name
   $engine = $payload.Engine
   $application = $payload.Application
+  $pawnIo = Get-PawnIoInstaller
   if ([Diagnostics.FileVersionInfo]::GetVersionInfo($engine).ProductVersion -ne $config.version) {
     throw 'NSIS engine version does not match the configured version.'
   }
-  & node scripts/prepare-installer.mjs $engine $application $attempt | Out-Host
+  & node scripts/prepare-installer.mjs $engine $application $attempt $pawnIo.Path | Out-Host
   if ($LASTEXITCODE -ne 0) { throw 'Installer metadata generation failed.' }
   $outputPath = (Join-Path $attempt 'out') + [IO.Path]::DirectorySeparatorChar
   $intermediatePath = (Join-Path $attempt 'obj') + [IO.Path]::DirectorySeparatorChar
   & $msbuild installer/ColorfulControlCenter.Installer.csproj /nologo /verbosity:minimal /t:Rebuild `
     "/p:OutputPath=$outputPath" "/p:IntermediateOutputPath=$intermediatePath" "/p:AssemblyName=$stem" `
-    "/p:InstallerEnginePath=$engine" "/p:InstallerBuildDirectory=$attempt" | Out-Host
+    "/p:InstallerEnginePath=$engine" "/p:InstallerBuildDirectory=$attempt" `
+    "/p:PawnIoSetupPath=$($pawnIo.Path)" | Out-Host
   if ($LASTEXITCODE -ne 0) { throw "Installer compilation failed: $LASTEXITCODE" }
   $output = Join-Path $outputPath "$stem.exe"
   $version = [Diagnostics.FileVersionInfo]::GetVersionInfo($output)
   if ($version.ProductVersion -ne $config.version -or $version.ProductName -ne $config.productName) {
     throw 'Installer product metadata verification failed.'
   }
-  Assert-InstallerPackage $output $engine $application $attempt | Out-Host
+  Assert-InstallerPackage $output $engine $application $pawnIo.Path $attempt | Out-Host
   $record = [ordered]@{
     version = $config.version; installer = [IO.Path]::GetFullPath((Join-Path $OutputDirectory "$stem.exe"))
     bytes = (Get-Item -LiteralPath $output).Length
@@ -151,6 +181,7 @@ function Build-InstallerShell {
 function Build-WindowsInstaller {
   Resolve-InstallerMSBuild | Out-Null
   Get-Command 7z -ErrorAction Stop | Out-Null
+  Get-PawnIoInstaller | Out-Null
   $targetingPack = Join-Path ${env:ProgramFiles(x86)} 'Reference Assemblies/Microsoft/Framework/.NETFramework/v4.8.1/PresentationFramework.dll'
   if (-not (Test-Path -LiteralPath $targetingPack)) { throw '.NET Framework 4.8.1 targeting pack is required.' }
   $target = if ($env:CARGO_TARGET_DIR) { [IO.Path]::GetFullPath($env:CARGO_TARGET_DIR) } else { Join-Path $PWD 'target' }

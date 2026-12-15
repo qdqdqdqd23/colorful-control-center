@@ -2,6 +2,8 @@
 
 Status: implemented
 
+> 2026-12-15 历史范围说明：软件风扇、软件会话、独立风扇监护及相关字段已移除；现行契约见 implemented/architecture/2026-12-15-fan-single-source-refactor.md。
+
 ## 问题
 
 原架构（docs/design.md v1）规划 T1=OEM WMI、T2=EC 直写（PawnIO/WinRing0）、T3=MSR，其中常规能力（风扇、EC 读写）依赖自带内核驱动，带来 Defender VulnerableDriver 拦截风险与分发负担。Phase 0 探测需要真机交互（EC diff 逐项切设置），用户要求避免真机调试，授权改为审查机器上 OEM Control Center 的实现并参考高星开源项目。

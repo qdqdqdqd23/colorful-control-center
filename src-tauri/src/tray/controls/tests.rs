@@ -76,7 +76,6 @@ fn full_speed_cancels_without_writes_and_rejects_a_changed_confirmation_context(
     WRITES.set(0);
     let hal = Hal::test_instance(
         Dchu::test_io(read_packet, read_settings, send, save).with_test_exchange(capabilities),
-        None,
     );
     assert_eq!(
         switch_fan(&hal, FanAction::FullSpeed, |title, detail| {
@@ -135,7 +134,6 @@ fn tray_selects_standard_auto_from_entertainment_noiseless_mode() {
     WRITES.set(0);
     let hal = Hal::test_instance(
         Dchu::test_io(read_packet, read_settings, send, save).with_test_exchange(capabilities),
-        None,
     );
 
     let before = read_fans(&hal, None).unwrap();
@@ -157,7 +155,6 @@ fn tray_verifies_the_selected_auto_policy_and_reports_the_effective_silent_state
     FAN_MODE.set(FAN_MODE_FIRMWARE_SILENT);
     let hal = Hal::test_instance(
         Dchu::test_io(read_packet, read_settings, send, save).with_test_exchange(capabilities),
-        None,
     );
     let controls = Controls {
         presets: Err("无预设".into()),

@@ -111,7 +111,7 @@ pub(crate) fn fixture() -> (Hal, Arc<Memory>) {
     unsafe extern "system" fn write(_: i32, _: i32, _: i32, _: *const u8) -> i32 {
         unreachable!()
     }
-    let mut hal = Hal::test_instance(Dchu::test_io(packet, read, send, write), None);
+    let mut hal = Hal::test_instance(Dchu::test_io(packet, read, send, write));
     let io = Arc::new(Memory(Mutex::new(State {
         plans: [
             (BALANCED, "平衡".into()),

@@ -8,7 +8,7 @@
 //! - `hardware`：硬件监控快照与只读 CPU/内存/磁盘卷概览（薄委托 → hal）
 //! - `devices`：显示模式读取、内存试用状态、原厂独显电源、MUX模式及选择记录与恢复
 //! - `peripheral_battery`：已连接外设及外设电量的只读快照
-//! - `fans`：固件曲线/软件自由曲线/模式/偏移（薄委托 → fanctl）
+//! - `fans`：固件曲线、模式与偏移（薄委托 → fanctl）
 //! - `power`：功耗墙/电压偏移、原厂模式、Turbo风扇/DTT选项及 Windows 电源计划（薄委托 → powerctl）
 //! - `supply_mode`：原厂六条件供电模式预览、启用、暂停、继续、初始恢复和无效记录归档
 //! - `power_budget`：插电 CPU／GPU 功耗分配的读取、预览、确认与恢复

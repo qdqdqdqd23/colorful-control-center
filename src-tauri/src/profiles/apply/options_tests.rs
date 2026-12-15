@@ -204,7 +204,6 @@ fn turbo_off_precedes_custom_curve_and_on_conflicts_before_any_target() {
         .unwrap();
     assert!(change < fan);
     assert!(steps[fan].ok, "{}", steps[fan].message);
-    assert!(!f.hal.fan_guard_armed().unwrap());
     let count = {
         let state = f.device.0.lock().unwrap();
         assert_eq!((state.pages[4][8], state.pages[4][5]), (0, 6));
@@ -297,7 +296,7 @@ fn partial_restore_continues_other_flags_and_can_retry_the_same_checkpoint() {
     let _gate = f.hal.begin_write().unwrap();
     let plan = boost::Plan::prepare(&f.hal, &values(true, true), None).unwrap();
     let mut change = boost::Change::default();
-    plan.execute(&f.hal, false, &mut change).unwrap();
+    plan.execute(&f.hal, &mut change).unwrap();
     f.device.0.lock().unwrap().fail_option_save = Some((4, 8));
     assert!(plan.rollback(&f.hal, &mut change, true).is_err());
     assert_eq!(f.device.0.lock().unwrap().pages[1][32], 0);

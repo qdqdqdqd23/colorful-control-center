@@ -2,6 +2,8 @@
 
 Status: implemented
 
+> 2026-12-15 历史范围说明：软件风扇、软件会话、独立风扇监护及相关字段已移除；现行契约见 implemented/architecture/2026-12-15-fan-single-source-refactor.md。
+
 ## 问题
 
 原厂特殊供电事件先切模式/GPU再处理刷新率，普通刷新率规则不能替代。旧提案混有已被取代的中间实现和未完成状态，已归archived同名笔记。当前硬件契约归docs/design.md与docs/oem-device-contract.md。

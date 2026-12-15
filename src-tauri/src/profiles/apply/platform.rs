@@ -97,7 +97,7 @@ impl Plan {
             stage(
                 steps,
                 "网络驱动策略",
-                devices.lan.execute(hal, plan, &mut touched.lan, true),
+                devices.lan.execute(hal, plan, &mut touched.lan),
             )?;
         } else if self.lan_configured {
             stage(steps, "网络驱动策略", Ok(()))?;
@@ -115,7 +115,7 @@ impl Plan {
             let _ = stage(
                 steps,
                 "恢复网络驱动策略",
-                devices.lan.rollback(hal, plan, &mut touched.lan, true),
+                devices.lan.rollback(hal, plan, &mut touched.lan),
             );
         }
         if !touched.usb.is_empty() {

@@ -330,7 +330,7 @@ fn profile_turbo_uses_the_automatic_handoff_from_noiseless_without_owning_the_pr
     };
     let plan = Plan::prepare(&f.hal, &target, None).unwrap();
     assert_eq!(plan.target_fan_mode(), Some(FAN_MODE_AUTO));
-    plan.execute(&f.hal, true, &mut Change::default()).unwrap();
+    plan.execute(&f.hal, &mut Change::default()).unwrap();
     let state = f.device.0.lock().unwrap();
     assert_eq!((state.fan_mode, state.pages[4][9]), (FAN_MODE_AUTO, 1));
     assert_eq!(state.offset_raw, 61);

@@ -16,7 +16,6 @@ pub struct ProfileSettings {
     pub fan_mode: Option<u8>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub fan_offset_pct: Option<u8>,
-    pub fan_software_curves: Option<ccc_core::software_fan::Curves>,
     pub fan_rpm_curves: Option<fanctl::rpm::Curves>,
     pub fan_curves: Option<BTreeMap<String, fanctl::CurvePoints>>,
     pub runtime_cpu: Option<powerctl::runtime::Settings>,
@@ -132,10 +131,8 @@ fn validate_devices(settings: &ProfileSettings) -> Result<()> {
 
     if let Some(target) = &settings.gpu_power {
         target.validate()?;
-        if !target.values.enabled
-            && (settings.gpu.is_some() || settings.fan_software_curves.is_some())
-        {
-            bail!("独显关闭目标不能同时配置GPU偏移或软件风扇曲线");
+        if !target.values.enabled && settings.gpu.is_some() {
+            bail!("独显关闭目标不能同时配置GPU偏移");
         }
     }
     if let Some(target) = &settings.display {
@@ -199,14 +196,11 @@ fn validate_devices(settings: &ProfileSettings) -> Result<()> {
     Ok(())
 }
 
-pub(super) fn fan_target(settings: &ProfileSettings) -> Option<powerctl::mode::boost::FanTarget> {
-    use powerctl::mode::boost::FanTarget;
-    if settings.fan_software_curves.is_some() {
-        Some(FanTarget::Software)
-    } else if settings.fan_curves.is_some() || settings.fan_rpm_curves.is_some() {
-        Some(FanTarget::Firmware(6))
+pub(super) fn fan_target(settings: &ProfileSettings) -> Option<u8> {
+    if settings.fan_curves.is_some() || settings.fan_rpm_curves.is_some() {
+        Some(fanctl::FAN_MODE_CUSTOM)
     } else {
-        settings.fan_mode.map(FanTarget::Firmware)
+        settings.fan_mode
     }
 }
 
@@ -215,26 +209,12 @@ fn validate_curves(settings: &ProfileSettings) -> Result<()> {
         if pct > 100 {
             bail!("风扇加速偏移范围为 0–100%");
         }
-        let final_mode = settings.fan_mode.or_else(|| {
-            (settings.fan_curves.is_some() || settings.fan_rpm_curves.is_some())
-                .then_some(fanctl::FAN_MODE_CUSTOM)
-        });
-        if settings.fan_software_curves.is_some()
-            || final_mode.is_some_and(|mode| {
+        if settings.fan_mode.or_else(|| fan_target(settings)).is_some_and(|mode| {
                 !matches!(mode, fanctl::FAN_MODE_AUTO | fanctl::FAN_MODE_NOISELESS)
             })
         {
             bail!("风扇加速偏移只能与自动或寂静风扇模式组合");
         }
-    }
-    if let Some(curves) = &settings.fan_software_curves {
-        if settings.fan_mode.is_some()
-            || settings.fan_curves.is_some()
-            || settings.fan_rpm_curves.is_some()
-        {
-            bail!("软件曲线不能与固件风扇模式或曲线同时配置");
-        }
-        ccc_core::software_fan::validate(curves).map_err(|e| anyhow!(e))?;
     }
     if settings.fan_curves.is_some() && settings.fan_rpm_curves.is_some() {
         bail!("档案不能同时包含两点曲线和十级 RPM 表");
@@ -267,7 +247,7 @@ fn validate_curves(settings: &ProfileSettings) -> Result<()> {
             if !ccc_core::rpm::FAN_IDS.contains(&id.as_str()) {
                 bail!("未知 RPM 风扇 {id}");
             }
-            ccc_core::rpm::validate_curve(points).map_err(|e| anyhow::anyhow!("{id}：{e}"))?;
+            points.validate().map_err(|error| anyhow!("{id}：{error}"))?;
         }
     }
     Ok(())
@@ -282,9 +262,7 @@ pub fn capture_fan(
     settings.fan_offset_pct = None;
     settings.fan_curves = None;
     settings.fan_rpm_curves = None;
-    settings.fan_software_curves.clone_from(&fan.software);
     if !for_comparison
-        && fan.software.is_none()
         && fan.selected_mode == fanctl::FAN_MODE_CUSTOM
         && let Some(reason) = &fan.curve_read_error
     {
@@ -292,7 +270,7 @@ pub fn capture_fan(
     }
     let writable = fan.available_modes.contains(&fan.selected_mode)
         && (fan.current_mode != fanctl::FAN_MODE_CUSTOM || fan.custom_blocked_reason.is_none());
-    if fan.software.is_some() || !for_comparison && !writable {
+    if !for_comparison && !writable {
         return Ok(());
     }
     settings.fan_mode = Some(fan.selected_mode);
@@ -315,20 +293,11 @@ pub fn capture_fan(
                 .collect(),
         );
     } else {
-        let curves: fanctl::rpm::Curves = fan
+        settings.fan_rpm_curves = Some(fan
             .rpm_fans
             .iter()
-            .map(|f| (f.id.clone(), f.points))
-            .collect();
-        let validity = curves.values().try_for_each(ccc_core::rpm::validate_curve);
-        match validity {
-            Ok(()) => settings.fan_rpm_curves = Some(curves),
-            Err(error) if fan.current_mode == 6 => {
-                return Err(anyhow!("当前自定义 RPM 表不符合新目标限制：{error}"));
-            }
-            // 自动/预设模式只捕获生效的策略；不把原厂停转表伪造成 20% 手动目标。
-            Err(_) => (),
-        }
+            .map(|fan| (fan.id.clone(), fan.curve))
+            .collect());
     }
     Ok(())
 }
@@ -347,75 +316,25 @@ mod tests {
         settings.oem_power_mode = Some(4);
         assert!(validate(&settings).is_err());
     }
-    #[test]
-    fn software_profiles_are_exclusive_and_capture_the_live_configuration() {
-        let mut fan = fanctl::FanProfile {
-            software_supported: true,
-            software: None,
-            curve_kind: fanctl::CurveKind::TwoPoint,
-            rpm_fans: vec![],
-            available_modes: vec![0, 1, 6, 8],
-            fan_count: 2,
-            custom_supported: true,
-            custom_blocked_reason: None,
-            curve_read_error: None,
-            offset_needs_save: false,
-            offset_raw: Some(0),
-            current_mode: 8,
-            selected_mode: 8,
-            offset_pct: Some(0),
-            offset_slot: None,
-            offset_blocked_reason: None,
-            fans: vec![],
-            warnings: vec![],
-            safety_status: "自动".into(),
-            blocked_reason: None,
-        };
-        let curve = ccc_core::fan::FanCurve::new(
-            vec![
-                ccc_core::fan::CurvePoint {
-                    temp_c: 40.0,
-                    duty_pct: 20.0,
-                },
-                ccc_core::fan::CurvePoint {
-                    temp_c: 95.0,
-                    duty_pct: 100.0,
-                },
-            ],
-            3.0,
-            10.0,
-        );
-        let mut s = ProfileSettings::default();
-        capture_fan(&fan, &mut s, false).unwrap();
-        assert_eq!(s.fan_mode, Some(8));
-        fan.software = Some(BTreeMap::from([("cpu".into(), curve)]));
-        capture_fan(&fan, &mut s, false).unwrap();
-        assert_eq!(s.fan_software_curves, fan.software);
-        assert!(s.fan_mode.is_none() && s.fan_curves.is_none() && s.fan_rpm_curves.is_none());
-        assert!(validate(&s).is_ok());
-        let json = serde_json::to_string(&s).unwrap();
-        let decoded: ProfileSettings = serde_json::from_str(&json).unwrap();
-        assert_eq!(decoded.fan_software_curves, s.fan_software_curves);
-        s.fan_mode = Some(0);
-        assert!(validate(&s).is_err());
-        s.fan_mode = None;
-        s.fan_curves = Some(BTreeMap::new());
-        assert!(validate(&s).is_err());
-    }
-    fn points() -> [ccc_core::rpm::RpmPoint; 10] {
-        std::array::from_fn(|i| ccc_core::rpm::RpmPoint {
-            temp_c: 30 + i as u8 * 7,
-            rpm_pct: if i == 9 { 100 } else { 20 + i as u8 * 8 },
-        })
+    fn points() -> ccc_core::rpm::RpmCurve {
+        ccc_core::rpm::RpmCurve {
+            maximum_rpm: 5000,
+            points: std::array::from_fn(|index| ccc_core::rpm::RpmPoint {
+                temp_c: 30 + index as u8 * 7,
+                down_temp_c: 25 + index as u8 * 7,
+                rpm: 1003 + index as u16 * 400,
+                down_rpm: 800 + index as u16 * 400,
+            }),
+        }
     }
     #[test]
-    fn rpm_profiles_accept_the_same_manual_contract_as_runtime() {
+    fn rpm_profiles_require_known_channels_and_valid_firmware_values() {
         let mut s = ProfileSettings {
             fan_rpm_curves: Some(BTreeMap::from([("sys".into(), points())])),
             ..Default::default()
         };
         assert!(validate(&s).is_ok());
-        s.fan_rpm_curves.as_mut().unwrap().get_mut("sys").unwrap()[0].rpm_pct = 0;
+        s.fan_rpm_curves.as_mut().unwrap().get_mut("sys").unwrap().points[0].rpm = 5001;
         assert!(validate(&s).is_err());
         s.fan_rpm_curves = Some(BTreeMap::from([("cpu".into(), points())]));
         s.fan_curves = Some(BTreeMap::new());
@@ -428,7 +347,7 @@ mod tests {
     }
     #[test]
     fn malformed_rpm_json_and_unknown_fields_are_rejected() {
-        for json in [r#"{"fanRpmCurves":{"cpu":[]}}"#, r#"{"obsolete":true}"#] {
+        for json in [r#"{"fanRpmCurves":{"cpu":[]}}"#, r#"{"fanSoftwareCurves":null}"#, r#"{"obsolete":true}"#] {
             assert!(serde_json::from_str::<ProfileSettings>(json).is_err());
         }
         assert!(validate(&ProfileSettings::default()).is_err());
@@ -436,14 +355,11 @@ mod tests {
     #[test]
     fn capture_does_not_turn_factory_stop_values_into_manual_targets() {
         let mut f = fanctl::FanProfile {
-            software_supported: false,
-            software: None,
             curve_kind: fanctl::CurveKind::RpmTable,
             custom_supported: true,
             rpm_fans: vec![fanctl::rpm::RpmFan {
                 id: "cpu".into(),
-                maximum_rpm: 5000,
-                points: points(),
+                curve: points(),
             }],
             available_modes: vec![0, 1, 6],
             fan_count: 1,
@@ -458,10 +374,9 @@ mod tests {
             offset_blocked_reason: Some("此机型不支持风扇加速偏移。".into()),
             fans: vec![],
             warnings: vec![],
-            safety_status: "自动".into(),
             blocked_reason: None,
         };
-        f.rpm_fans[0].points[0].rpm_pct = 0;
+        f.rpm_fans[0].curve.points[0].rpm = 0;
         let mut s = ProfileSettings::default();
         capture_fan(&f, &mut s, false).unwrap();
         assert_eq!(s.fan_mode, Some(0));
@@ -469,13 +384,11 @@ mod tests {
         assert!(validate(&s).is_ok());
         f.current_mode = 6;
         f.selected_mode = 6;
-        assert!(capture_fan(&f, &mut ProfileSettings::default(), false).is_err());
-        f.rpm_fans[0].points[0].rpm_pct = 20;
-        let mut s = ProfileSettings::default();
         capture_fan(&f, &mut s, false).unwrap();
+        let decoded: ProfileSettings = serde_json::from_slice(&serde_json::to_vec(&s).unwrap()).unwrap();
         assert_eq!(
-            s.fan_rpm_curves.as_ref().unwrap()["cpu"],
-            f.rpm_fans[0].points
+            decoded.fan_rpm_curves.as_ref().unwrap()["cpu"],
+            f.rpm_fans[0].curve
         );
         assert!(validate(&s).is_ok());
     }

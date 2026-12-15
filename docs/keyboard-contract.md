@@ -177,6 +177,8 @@ LED使用Content的两个字节端点，不能把大键当成连续区间：a5a9
 
 事实源为本机`ControlCenter/Driver/HKFltrLib.h`、x64库和Flexikey 6.27的Set2Driver/XmlRW/HookKeysTable。SDK头SHA256为`0CFE0CC54A15CBFF2520093056E9B4128CFF8F1F84E69F7982F0A0237C22DD52`，本机库为`83B7A6874F0B0CC6F128F9FA59AB0A70C6942C6E6BB1D1A33F7090932899EC4D`。`ccc-core/keymap`拥有配置、扫描码、宏序列及编译；`hal/key_filter`只执行真实SDK协议，`keymap/`拥有来源、事务与恢复，`api/keymap.ts`是UI唯一入口。
 
+`HKFltrLib.dll`、`HKKbdFltr.sys` 和 `HKMouFltr.sys` 由原厂 Control Center 驱动包分发，未取得再分发授权，安装包不内置。未安装该原厂驱动包时按键映射保持不可用，其他不依赖该包的设备能力不受影响。
+
 - page7 v1.0 byte13 bit1声明FlexiKey；page1[8/9]是键盘/鼠标保存启用标志。配置中的启用意图单独保留，两者不一致时预览明确说明变化。未知能力版本拒绝，能力丢失时保留恢复记录而不报告伪造的关闭状态。
 - SDK为cdecl、0成功，设备及集合是指针句柄；键类型0/1/2/3分别为键盘、鼠标、文本、系统事件。键盘触发按原厂注册普通扫描码及E077/E078别名，鼠标支持1/4/16/64/256；禁用使用非空空动作集合，NULL宏集合在SDK中表示透传。所有选中设备与集合先准备，再修改过滤器；检查真实返回值并释放资源，不能复用kb.dll不可靠的返回值或255/256数组边界。
 - 按键序列最多256步，按下/释放须平衡，延时为SDK ULONG毫秒；文本使用零终止UTF16，前后按键各最多6个。原厂HookKeysTable扫描码事实规范化后生成113条界面名称，源文件SHA256为`2CC32DE90CC15550BCA71922FD22C5875ECD9E81521EE7A3563CB35BB2567B24`；名称不证明该按键存在于本机。

@@ -3,13 +3,11 @@
 //!   dchu                  InsydeDCHU 能力报告（无管理员，纯只读）
 //!   info                  CPUID 信息（无管理员）
 //!   status                PawnIO 驱动安装状态
-//!   install               部署 PawnIO 驱动（需管理员，一次性）
 //!   pl                    读 0x610/0x606 解码 PL1/PL2/锁位（需管理员）
 //!   uv-test [--execute]   0x150 降压锁检测：读当前偏移；--execute 时降低一编码单位
 //!                         验证后还原（需管理员）
 //!   msr-read <addr>       读任意 MSR（需管理员）
-//!   fan-offset-ab         风扇加速偏移的寂静档对照：默认只读预览当前档位与偏移；
-//!                         --execute 才切换档位与偏移，结束后恢复（经 run-admin-probe.ps1）
+//!   fan-offset            只读核对固件报告的风扇档位、保存字段与加速偏移
 //!   charge                充电保护阈值的真机验收：默认只读核对当前范围与候选；
 //!                         --execute 才写入测试范围，回读后恢复原值并复核
 
@@ -38,14 +36,12 @@ enum Command {
     Info,
     /// PawnIO 驱动安装状态
     Status,
-    /// 部署 PawnIO 驱动（需管理员，一次性）
-    Install,
     /// PL1/PL2 与锁位检测（需管理员）
     Pl,
     /// MSR 0x150 降压锁检测（需管理员；--execute 才会写入，验证后还原）
     UvTest(#[command(flatten)] UvArgs),
-    /// 风扇加速偏移的寂静档对照（默认只读；--execute 才会切换档位与偏移，结束后恢复）
-    FanOffsetAb(#[command(flatten)] fan_offset::FanOffsetArgs),
+    /// 只读核对固件报告的风扇档位、保存字段与加速偏移
+    FanOffset,
     /// 充电保护阈值的真机验收（默认只读；--execute 才写入测试范围并恢复原值）
     Charge(#[command(flatten)] charge::ChargeArgs),
     /// 读任意 MSR（需管理员）
@@ -83,29 +79,29 @@ fn main() -> Result<()> {
             Ok(())
         }
         Command::Status => {
-            let installed =
-                msr_driver_rs::MsrDriver::is_installed().context("查询 PawnIO 服务状态失败")?;
+            let installed = msr::PawnIo::service_installed()?;
             println!(
-                "PawnIO 驱动: {}",
-                if installed { "已安装" } else { "未安装" }
+                "PawnIO 服务: {}",
+                if installed {
+                    "已安装"
+                } else {
+                    "未安装（由 Colorful Control Center 安装程序部署）"
+                }
             );
-            Ok(())
-        }
-        Command::Install => {
-            msr_driver_rs::MsrDriver::install()
-                .context("PawnIO 部署失败（需管理员运行；内部含签名 PawnIO.sys 部署）")?;
-            println!("PawnIO 驱动已部署并启动");
             Ok(())
         }
         Command::Pl => cmd_pl(),
         Command::UvTest(args) => cmd_uv_test(args),
-        Command::FanOffsetAb(args) => fan_offset::run(&args),
+        Command::FanOffset => fan_offset::inspect(),
         Command::Charge(args) => charge::run(&args),
         Command::MsrRead { addr, cpu } => {
             let addr = parse_hex(&addr)?;
-            let driver = msr_driver_rs::MsrDriver::new()
-                .context("打开 PawnIO 失败：先以管理员运行 `ccc-probe install`")?;
-            let value = driver.read_msr(addr, cpu).context("MSR 读取失败")?;
+            if cpu != 0 {
+                anyhow::bail!("当前 PawnIO 通道固定读取 cpu0");
+            }
+            let driver = msr::PawnIo::open_with_intel_msr()
+                .context("打开 PawnIO 失败；重新运行 Colorful Control Center 安装程序以部署驱动")?;
+            let value = driver.read_msr(addr).context("MSR 读取失败")?;
             println!("MSR {addr:#06x} (cpu{cpu}) = {value:#018x} ({value})");
             Ok(())
         }

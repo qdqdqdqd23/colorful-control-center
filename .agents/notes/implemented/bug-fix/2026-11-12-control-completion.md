@@ -2,6 +2,8 @@
 
 Status: implemented
 
+> 2026-12-15 历史范围说明：软件风扇、软件会话、独立风扇监护及相关字段已移除；现行契约见 implemented/architecture/2026-12-15-fan-single-source-refactor.md。
+
 ## 问题
 
 原会话把 Phase 0–4 标记为完成，但 GPU 偏移、软件闭环和看门狗未交付，温度与写入尚未完成真机验收。PawnIO 的 UTF-16 设备路径含内部零字符，设备打不开不能证明驱动僵死；MSR 回读掩码错误，DCHU 读失败被当作零值，缺失风扇仍参与曲线校验，性能档案失败后继续写入。

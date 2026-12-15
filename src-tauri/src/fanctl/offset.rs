@@ -6,21 +6,6 @@ use ccc_core::{
     msr::with_recovery,
     settings,
 };
-mod speed;
-mod trial;
-
-use serde::Serialize;
-
-#[derive(Debug, Serialize)]
-#[serde(
-    tag = "kind",
-    rename_all = "camelCase",
-    rename_all_fields = "camelCase"
-)]
-pub(crate) enum OffsetResult {
-    Applied { message: String },
-    Unreached { message: String, can_try_mode: bool },
-}
 
 pub(super) fn read_state(
     io: &Dchu,
@@ -66,7 +51,6 @@ impl OffsetCheckpoint {
     pub(crate) fn capture(hal: &Hal) -> Result<Self> {
         super::ensure_manual_allowed(hal)?;
         let mut current = super::read_firmware_profile(hal)?;
-        current.software = super::software::read(hal)?;
         super::update_offset_availability(&mut current);
         if let Some(reason) = current.offset_blocked_reason {
             bail!("{reason}");
@@ -137,10 +121,6 @@ impl OffsetCheckpoint {
 
     pub(crate) fn restore(&self, hal: &Hal) -> Result<()> {
         super::ensure_manual_allowed(hal)?;
-        ensure!(
-            super::software::read(hal)?.is_none(),
-            "软件接管期间无法恢复偏移"
-        );
         hal.with_dchu(|io| self.recover(io, hal.reviewed_dsdt))
     }
 
@@ -176,9 +156,7 @@ pub(crate) fn set_manual_offset(
     hal: &Hal,
     expected: OffsetSource,
     pct: u32,
-    mode_change: Option<&super::custom::ModeRequest>,
-    closing: impl Fn() -> bool,
-) -> Result<OffsetResult> {
+) -> Result<()> {
     ensure!(pct <= 100, "风扇偏移范围 0–100%");
     let before = OffsetCheckpoint::capture(hal)?;
     let source = before.source();
@@ -192,14 +170,7 @@ pub(crate) fn set_manual_offset(
         "风扇偏移已变化，请重新调整"
     );
     let pct = pct as u8;
-    if pct <= source.offset_pct {
-        ensure!(mode_change.is_none(), "仅在调高偏移时允许确认切档提速");
-        before.apply(hal, pct)?;
-        return Ok(OffsetResult::Applied {
-            message: format!("已保存风扇偏移 {pct}%"),
-        });
-    }
-    trial::run(hal, &before, pct, mode_change, closing)
+    before.apply(hal, pct)
 }
 
 pub(super) fn write_offset_target(

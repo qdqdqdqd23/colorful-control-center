@@ -1,10 +1,29 @@
 import { appliesPerformanceOptions, optionCommand, entertainmentCommand, modePreviewTarget, rememberMode, applyModeFan, applyModeGpu } from "./mock-mode-state.mjs";
 
-export function applyFanTargets(data, { kind, curves }) {
+export function applyFanTargets(data, { kind, curves }, preview = false) {
   if (kind === "twoPoint") {
+    if (preview) return;
     for (const fan of data.fan.fans) if (curves[fan.id]) Object.assign(fan, curves[fan.id]);
   } else {
-    data.fan.rpmFans = fanProfile(data).rpmFans.map(fan => ({ ...fan, points: curves[fan.id] ?? fan.points }));
+    const fans = fanProfile(data).rpmFans;
+    if (!Object.keys(curves).length) throw new Error("没有提供 RPM 曲线");
+    for (const [id, { maximumRpm, points }] of Object.entries(curves)) {
+      const fan = fans.find(item => item.id === id);
+      if (!fan) throw new Error(`${id} 风扇不存在`);
+      if (maximumRpm !== fan.maximumRpm) throw new Error("风扇最大转速与目标不一致");
+      if (points.length !== 10) throw new Error("需要十级 RPM 曲线");
+      for (const [index, point] of points.entries()) {
+        const previous = points[index - 1];
+        if (!Number.isInteger(point.tempC) || point.tempC < 0 || point.tempC > 100 || previous && point.tempC <= previous.tempC)
+          throw new Error("十级温度须在 0–100°C，升温阈值须严格递增");
+        if (!Number.isInteger(point.rpm) || point.rpm > maximumRpm || point.rpm < (previous?.rpm ?? Math.round(maximumRpm / 5)))
+          throw new Error("新曲线转速须在 20–100% 单调不降");
+        if (point.downTempC !== (previous ? previous.tempC + 1 : 0) || point.downRpm !== point.rpm)
+          throw new Error("新曲线的回降温度或转速不符合固件编辑规则");
+      }
+      if (points.at(-1).rpm !== maximumRpm) throw new Error("新曲线末级须为 100%");
+    }
+    if (!preview) data.fan.rpmFans = fans.map(fan => curves[fan.id] ? { ...fan, points: structuredClone(curves[fan.id].points) } : fan);
   }
 }
 
@@ -15,11 +34,11 @@ export function fanProfile(data) {
   const selectedMode = currentMode === 2 && data.fanReportsSilentOnAuto ? 0 : currentMode;
   const turbo = powerMode === 2 && data.performanceOptions.current.turboFan === true ||
     powerMode === 3 && !!(entertainmentCommand(data) & 64);
-  const customBlockedReason = fan.curveReadError ?? (turbo ? "风扇加速不能与自定义固件风扇曲线或软件风扇曲线同时启用" : null);
+  const customBlockedReason = fan.curveReadError ?? (turbo ? "风扇加速不能与自定义固件风扇曲线同时启用" : null);
   const offsetSlot = data.fanRemembersOffset && [0, 1, 2, 3].includes(powerMode) ? powerMode : null;
   const slotError = data.fanRemembersOffset && offsetSlot === null ? "当前电源模式不能映射到风扇记忆槽" : null;
-  const offsetBlockedReason = fan.offsetBlockedReason ?? fan.blockedReason ?? slotError ?? (fan.software ? "软件接管期间无法调节加速偏移。"
-    : [0, 8].includes(selectedMode) && fan.availableModes.includes(selectedMode) ? null : "仅自动或寂静模式可调节加速偏移。");
+  const offsetBlockedReason = fan.offsetBlockedReason ?? fan.blockedReason ?? slotError ??
+    ([0, 8].includes(selectedMode) && fan.availableModes.includes(selectedMode) ? null : "仅自动或寂静模式可调节加速偏移。");
   const savedSlot = data.fanSavedOffsets?.[offsetSlot];
   const offsetNeedsSave = fan.offsetPct != null && (data.fanSavedOffset != null && fan.offsetPct !== data.fanSavedOffset ||
     offsetSlot !== null && savedSlot != null && savedSlot !== fan.offsetPct);
@@ -27,31 +46,23 @@ export function fanProfile(data) {
   if (data.fanKind !== "rpmTable") return profile;
   return { ...profile, curveKind: "rpmTable", offsetPct: null, offsetNeedsSave: false, offsetBlockedReason: "此机型不支持风扇加速偏移。", fans: [],
     rpmFans: fan.curveReadError ? [] : fan.rpmFans.length ? fan.rpmFans : [{ id: "cpu", maximumRpm: 5000,
-      points: Array.from({ length: 10 }, (_, i) => ({ tempC: 40 + i * 5, rpmPct: i === 9 ? 100 : 20 + i * 8 })) }] };
+      points: Array.from({ length: 10 }, (_, index) => {
+        const rpm = index === 9 ? 5000 : 1000 + index * 400;
+        return { tempC: 40 + index * 5, rpm, downTempC: index ? 36 + index * 5 : 0, downRpm: rpm };
+      }) }] };
 }
 
 export function fanView(data) {
   const profile = fanProfile(data);
-  if (data.fanSession !== profile.software) {
-    data.fanSession = profile.software;
-    if (profile.software) data.fanSessionId = (data.fanSessionId ?? 0) + 1;
-  }
   const preset = data.performanceOptions.currentMode;
-  const modeRevision = JSON.stringify([profile.currentMode, profile.selectedMode, preset,
-    profile.software ? data.fanSessionId : null, profile.software]);
-  const local = data.customFanCurves ?? null;
-  const applied = profile.curveKind === "rpmTable" && data.appliedRpmCurves?.[preset];
-  const saved = applied && (!local || local.kind === "rpmTable")
-    ? { kind: "rpmTable", curves: { ...applied, ...local?.curves } } : local;
+  const modeRevision = JSON.stringify([profile.currentMode, profile.selectedMode, preset]);
+  const saved = data.customFanCurves ?? null;
   const channels = profile.curveKind === "twoPoint" ? profile.fans : profile.rpmFans;
-  const needsRecord = local?.kind === "rpmTable" && Object.entries(local.curves).some(([id, points]) =>
-    JSON.stringify(points) !== JSON.stringify(applied?.[id]));
-  const pending = needsRecord || !!saved && (saved.kind !== profile.curveKind || Object.entries(saved.curves).some(([id, points]) => {
+  const pending = !!saved && (saved.kind !== profile.curveKind || Object.entries(saved.curves).some(([id, points]) => {
     const live = channels.find(fan => fan.id === id && fan.present !== false);
-    return !live || (Array.isArray(points) ? JSON.stringify(points) !== JSON.stringify(live.points)
-      : Object.keys(points).some(key => live[key] !== points[key]));
+    return !live || Object.keys(points).some(key => JSON.stringify(live[key]) !== JSON.stringify(points[key]));
   }));
-  const revision = JSON.stringify([profile.curveKind, channels, local, saved, !!needsRecord]);
+  const revision = JSON.stringify([profile.curveKind, channels, saved, profile.curveKind === "rpmTable" ? preset : null]);
   return { ...profile, modeRevision, modeError: null, custom: profile.customSupported && !profile.curveReadError ? { revision, saved, pending } : null, customError: null };
 }
 
@@ -80,7 +91,7 @@ export function applyPerformanceOptions(data, { values, quietFan, replaceCustomF
     if (!custom || !fanChanged || !turboHandoff && quietFan === null || next.turboFan !== expectedTurbo || next.dtt !== p.current.dtt)
       return { ok: false, message: "自定义风扇切换目标已变化，请重新确认" };
   }
-  if (fanChanged && (data.fan.software || custom && !replaceCustomFan)) return { ok: false, message: "请先确认切换风扇曲线" };
+  if (fanChanged && custom && !replaceCustomFan) return { ok: false, message: "请先确认切换风扇曲线" };
   const flagsChanged = next.turboFan !== p.current.turboFan || next.dtt !== p.current.dtt;
   const sendsCommand = active && (flagsChanged || command !== beforeCommand);
   if (sendsCommand && nextDtt && p.dttDriverAvailable !== true) return { ok: false, message: "未确认动态调校驱动，不能启用动态调校" };
@@ -127,7 +138,7 @@ export async function invokePerformance(data, command, args) {
   switch (command) {
     case "read_oem_power_mode": {
       return { currentMode: p.currentMode, acMode: data.acMode, energy: unsupported ? null : energy(), availableModes,
-        softwareActive: false, blockedReason: modeBlocked, targets: availableModes.map(mode => modePreviewTarget(data, mode)) };
+        blockedReason: modeBlocked, targets: availableModes.map(mode => modePreviewTarget(data, mode)) };
     }
     case "read_oem_performance_options":
       if (data.performanceReadFault) throw new Error(data.performanceReadFault);

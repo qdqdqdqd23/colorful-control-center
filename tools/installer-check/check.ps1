@@ -28,7 +28,8 @@ try {
   if ($LASTEXITCODE -ne 0) { throw 'NSIS engine fixture compilation failed.' }
   Test-InstallerBuild $root $fixture $controller
   $payload = Read-InstallerPayload $fixture $root $package.name
-  & node scripts/prepare-installer.mjs $payload.Engine $payload.Application $root
+  $pawnIo = Get-PawnIoInstaller
+  & node scripts/prepare-installer.mjs $payload.Engine $payload.Application $root $pawnIo.Path
   if ($LASTEXITCODE -ne 0) { throw 'Fixture metadata failed.' }
   $source = (Resolve-Path -LiteralPath tools/installer-check/InstallerChecks.cs).Path
   $output = $root + [IO.Path]::DirectorySeparatorChar
@@ -36,6 +37,7 @@ try {
   & $msbuild installer/ColorfulControlCenter.Installer.csproj /nologo /verbosity:minimal /t:Rebuild `
     "/p:OutputPath=$output" "/p:IntermediateOutputPath=$intermediate" '/p:AssemblyName=installer-checks' `
     "/p:InstallerEnginePath=$($payload.Engine)" "/p:InstallerBuildDirectory=$root" "/p:InstallerTestSource=$source" `
+    "/p:PawnIoSetupPath=$($pawnIo.Path)" `
     '/p:StartupObject=InstallerChecks'
   if ($LASTEXITCODE -ne 0) { throw 'Installer check compilation failed.' }
   if (-not $RenderOnly) {

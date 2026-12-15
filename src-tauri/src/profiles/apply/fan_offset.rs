@@ -13,7 +13,6 @@ pub(crate) struct OffsetReview {
     raw: u8,
     pub(super) pct: u8,
     needs_save: bool,
-    software_running: bool,
     #[serde(deserialize_with = "Option::deserialize")]
     target_slot: Option<usize>,
     #[serde(deserialize_with = "Option::deserialize")]
@@ -35,11 +34,6 @@ impl OffsetReview {
         if let Some(reason) = &fan.offset_blocked_reason {
             bail!("{reason}");
         }
-        let software_running = fanctl::software::active(hal)?;
-        ensure!(
-            !software_running || settings.fan_mode.is_some() || mode.is_some(),
-            "软件接管期间无法单独应用风扇加速偏移"
-        );
         let options_mode = options.and_then(|plan| plan.target_fan_mode());
         let policy = mode.map(|plan| plan.target.fan);
         let target_mode = match (settings.fan_mode.or(options_mode), policy) {
@@ -76,7 +70,6 @@ impl OffsetReview {
             raw: fan.offset_raw.context("无法读取当前风扇加速偏移")?,
             pct: fan.offset_pct.context("无法读取当前风扇加速偏移")?,
             needs_save: fan.offset_needs_save,
-            software_running,
             target_slot,
             target_mode,
         }))

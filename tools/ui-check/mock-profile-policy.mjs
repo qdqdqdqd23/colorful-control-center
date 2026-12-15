@@ -17,7 +17,7 @@ export async function savePowerPolicy(data, request) {
     const selected = request[key];
     if (!selected) continue;
     if (JSON.stringify(selected.file) !== JSON.stringify(profileFiles(data).find(file => file.name === selected.file.name))) throw new Error("自动档案内容已变化，请重新预览");
-    const mode = selected.file.settings.oemPowerMode == null ? null : await previewProfileAuthorization(data, selected.file.settings);
+    const mode = await previewProfileAuthorization(data, selected.file.settings);
     if (JSON.stringify(selected.mode) !== JSON.stringify(mode)) throw new Error("自动档案模式联动已变化，请重新预览");
     target[key] = await backgroundProfileBinding(selected.file, mode);
   }

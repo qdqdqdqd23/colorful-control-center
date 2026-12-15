@@ -2,6 +2,8 @@
 
 Status: implemented
 
+> 2026-12-15 历史范围说明：软件风扇、软件会话、独立风扇监护及相关字段已移除；现行契约见 implemented/architecture/2026-12-15-fan-single-source-refactor.md。
+
 ## 问题
 
 Pi真实FnKey.Features.GetI2C_TP/SetI2C_TP及CC40.Interface_Preference使用HKCU PrecisionTouchPad Status/Enabled读取当前值，通过Ctrl+Win+F24切换，page1[10]只保存偏好。FoundI2CHID使用HID类的I2C描述和有效设备节点检测；FnKey的252/253在I2C分支均切换，非I2C分支仅屏显，93另调用TPStatus，215还存在OLED息屏分支。不能把这些分支统一当成写入命令。

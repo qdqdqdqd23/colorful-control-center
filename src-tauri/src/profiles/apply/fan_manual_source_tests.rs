@@ -1,9 +1,6 @@
 use super::Fixture;
-use crate::fanctl::{
-    custom::{Curves, ModeRequest, Store},
-    software,
-};
-use ccc_core::fan::{CurvePoint, FanCurve, OemCurvePoints};
+use crate::fanctl::custom::{Curves, ModeRequest, Store};
+use ccc_core::fan::OemCurvePoints;
 
 fn request(store: &Store, f: &Fixture, mode: u8) -> ModeRequest {
     let view = store.read(&f.hal).unwrap();
@@ -59,32 +56,13 @@ fn manual_custom_selection_binds_the_displayed_draft_while_full_speed_ignores_it
 }
 
 #[test]
-fn manual_mode_confirmation_cannot_end_a_restarted_software_session_with_identical_curves() {
+fn manual_mode_confirmation_rejects_an_external_preset_change() {
     let f = Fixture::new();
     let dir = tempfile::tempdir().unwrap();
     let store = Store(dir.path().join("custom.json"));
     let _write = f.hal.begin_write().unwrap();
-    let software_curves: ccc_core::software_fan::Curves = [(
-        "cpu".into(),
-        FanCurve {
-            points: vec![
-                CurvePoint {
-                    temp_c: 50.0,
-                    duty_pct: 30.0,
-                },
-                CurvePoint {
-                    temp_c: 95.0,
-                    duty_pct: 100.0,
-                },
-            ],
-            hysteresis_c: 2.0,
-            ramp_pct_per_s: 20.0,
-        },
-    )]
-    .into();
-    software::inject_test_session(&f.hal, software_curves.clone()).unwrap();
-    let shown = request(&store, &f, 0);
-    software::inject_test_session(&f.hal, software_curves.clone()).unwrap();
+    let shown = request(&store, &f, 1);
+    f.device.0.lock().unwrap().pages[1][1] = 2;
     assert!(
         store
             .select_manual_mode(&f.hal, &shown)
@@ -92,12 +70,11 @@ fn manual_mode_confirmation_cannot_end_a_restarted_software_session_with_identic
             .to_string()
             .contains("控制来源已变化")
     );
-    assert_eq!(software::read(&f.hal).unwrap(), Some(software_curves));
     assert!(f.device.0.lock().unwrap().events.is_empty());
 }
 
 #[test]
-fn equal_live_rpm_draft_can_be_recorded_and_selection_replays_the_displayed_neighbor() {
+fn equal_live_rpm_draft_needs_no_write_and_never_claims_a_neighbor() {
     use crate::fanctl::{self, rpm};
     let f = Fixture::new();
     let original = super::fan_transaction_tests::install_rpm_tables(&f);
@@ -105,10 +82,12 @@ fn equal_live_rpm_draft_can_be_recorded_and_selection_replays_the_displayed_neig
     let store = Store(dir.path().join("custom.json"));
     let _write = f.hal.begin_write().unwrap();
     let profile = fanctl::read_profile(&f.hal).unwrap();
-    let mut cpu = profile.rpm_fans[0].points;
-    let mut gpu = profile.rpm_fans[1].points;
-    cpu[0].rpm_pct = 20;
-    gpu[0].rpm_pct = 25;
+    let mut cpu = profile.rpm_fans[0].curve;
+    let mut gpu = profile.rpm_fans[1].curve;
+    cpu.points[0].rpm = 1000;
+    cpu.points[0].down_rpm = 1000;
+    gpu.points[0].rpm = 1250;
+    gpu.points[0].down_rpm = 1250;
     rpm::apply(&f.hal, &[("gpu1".into(), gpu)].into()).unwrap();
     let table =
         ccc_core::rpm::encode_curve(original[..112].try_into().unwrap(), 0, 3, &cpu).unwrap();
@@ -130,13 +109,15 @@ fn equal_live_rpm_draft_can_be_recorded_and_selection_replays_the_displayed_neig
             },
         )
         .unwrap();
-    assert!(store.read(&f.hal).unwrap().custom.unwrap().pending);
+    assert!(!store.read(&f.hal).unwrap().custom.unwrap().pending);
+    f.device.0.lock().unwrap().events.clear();
     store
         .select_manual_mode(&f.hal, &request(&store, &f, 6))
         .unwrap();
     assert!(!store.read(&f.hal).unwrap().custom.unwrap().pending);
     {
         let mut state = f.device.0.lock().unwrap();
+        assert!(state.events.is_empty());
         state.policy_tables.get_mut(&40).unwrap()[128..240].copy_from_slice(&original[128..240]);
         state.fan_mode = 0;
     }
@@ -144,7 +125,7 @@ fn equal_live_rpm_draft_can_be_recorded_and_selection_replays_the_displayed_neig
     assert_eq!(
         shown.saved,
         Some(Curves::RpmTable {
-            curves: [("cpu".into(), cpu), ("gpu1".into(), gpu)].into()
+            curves: [("cpu".into(), cpu)].into()
         })
     );
     store
@@ -152,7 +133,7 @@ fn equal_live_rpm_draft_can_be_recorded_and_selection_replays_the_displayed_neig
         .unwrap();
     let actual = fanctl::read_profile(&f.hal).unwrap();
     assert_eq!(
-        (actual.rpm_fans[0].points, actual.rpm_fans[1].points),
-        (cpu, gpu)
+        (actual.rpm_fans[0].curve, actual.rpm_fans[1].curve),
+        (cpu, profile.rpm_fans[1].curve)
     );
 }

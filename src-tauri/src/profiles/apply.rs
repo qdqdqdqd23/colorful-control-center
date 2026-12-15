@@ -41,7 +41,6 @@ struct Checkpoint {
     options: Option<powerctl::mode::boost::Plan>,
     fan: Option<fanctl::FanCheckpoint>,
     offset: Option<fan_offset::OffsetReview>,
-    rpm_applied: Option<fanctl::rpm::AppliedCurves>,
     power: Vec<Patch>,
     graphics: graphics::Plan,
     mux: Option<crate::graphics_mode::profile::Review>,
@@ -59,7 +58,6 @@ struct Touched {
     options: powerctl::mode::boost::Change,
     fan: bool,
     offset: Option<fanctl::OffsetCheckpoint>,
-    rpm_applied: bool,
     saved: bool,
     runtime: bool,
     gpu: bool,
@@ -83,29 +81,6 @@ enum ModeReview<'a> {
         gpu_power: Option<&'a crate::gpu_power::profile::Review>,
         graphics_mode: Option<&'a crate::graphics_mode::profile::Review>,
     },
-}
-
-impl ModeReview<'_> {
-    fn background(self) -> bool {
-        matches!(
-            self,
-            Self::Confirmed {
-                permission: Some(_),
-                ..
-            }
-        )
-    }
-}
-
-fn check_background_software(
-    hal: &Hal,
-    settings: &ProfileSettings,
-    review: ModeReview<'_>,
-) -> Result<()> {
-    if review.background() && settings.fan_software_curves.is_some() {
-        hal.ensure_software_fan_restart_allowed()?;
-    }
-    Ok(())
 }
 
 fn check_mode_review(before: &Checkpoint, review: ModeReview<'_>) -> Result<()> {
@@ -218,7 +193,7 @@ fn rollback(
     touched: &mut Touched,
     steps: &mut Vec<ApplyStep>,
 ) {
-    mux::rollback(hal, devices, &mut touched.fan, steps);
+    mux::rollback(hal, devices, steps);
     before.graphics.rollback(gpu, devices, touched.gpu, steps);
     if touched.light_bar {
         if let Some(plan) = &before.light_bar {
@@ -253,9 +228,6 @@ fn rollback(
         if let Some(fan) = &before.fan {
             let _ = stage(steps, "恢复风扇", fanctl::restore_checkpoint(hal, fan));
         }
-    }
-    if let Some(rpm) = before.rpm_applied.as_ref().filter(|_| touched.rpm_applied) {
-        let _ = stage(steps, "恢复已应用的十级 RPM 曲线", rpm.restore(hal));
     }
 }
 

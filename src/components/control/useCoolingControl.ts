@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { applyOemPerformanceOptions, CUSTOM_FAN_MODE, readFanProfile,
   readOemPerformanceOptions, saveCustomFanCurves, setFanMode, setFanOffset,
-  type FanCurveChanges, type FanModeRequest, type FanOffsetResult, type FanProfile, type OemPerformanceChange, type OemPerformanceOptions, type OpResult } from "../../api/client";
+  type FanCurveChanges, type FanModeRequest, type FanProfile, type OemPerformanceChange, type OemPerformanceOptions, type OpResult } from "../../api/client";
 import { useOemConflict } from "../OemConflictHost";
 import { errText } from "./format";
 
@@ -43,15 +43,9 @@ export function useCoolingControl(active: boolean, revision: number, onSettled: 
     if (running.current) refreshAfterWrite.current = true;
     else void load();
   }, [active, revision, load]);
-  const softwareRunning = !!profile?.software;
-  useEffect(() => {
-    if (!active || !softwareRunning) return;
-    const timer = window.setInterval(() => { if (!running.current && !pendingRead.current) void load(); }, 5000);
-    return () => window.clearInterval(timer);
-  }, [active, softwareRunning, load]);
   const conflict = useOemConflict();
   const retry = () => { if (active && !running.current) { setActionError(null); void load(); } };
-  const run = async <T extends OpResult | FanOffsetResult>(source: CoolingSource | "curve", action: () => Promise<T>,
+  const run = async <T extends OpResult>(source: CoolingSource | "curve", action: () => Promise<T>,
     reportError: (message: string) => void = setActionError) => {
     if (!active || running.current || pendingRead.current) return null;
     if (source === "fan" && (!readValid || profile.blockedReason) ||
@@ -61,7 +55,7 @@ export function useCoolingControl(active: boolean, revision: number, onSettled: 
     setWriting(true);
     try {
       const result = await action();
-      if ("ok" in result && !result.ok) throw new Error(result.message);
+      if (!result.ok) throw new Error(result.message);
       const refreshed = await load();
       setActionError(null);
       if (!refreshed || !(source === "options" ? refreshed.options : refreshed.fan)) return null;
@@ -90,7 +84,7 @@ export function useCoolingControl(active: boolean, revision: number, onSettled: 
   };
 }
 
-function fanActions(profile: FanProfile | null, run: <T extends OpResult | FanOffsetResult>(action: () => Promise<T>) => Promise<ActionReadback<T> | null>) {
+function fanActions(profile: FanProfile | null, run: <T extends OpResult>(action: () => Promise<T>) => Promise<ActionReadback<T> | null>) {
   return {
     setMode(request: FanModeRequest) {
       const { mode } = request;
@@ -98,11 +92,11 @@ function fanActions(profile: FanProfile | null, run: <T extends OpResult | FanOf
       if (!profile?.availableModes.includes(mode) || custom && (!profile.custom || profile.customBlockedReason)) return;
       return run(() => setFanMode(request));
     },
-    setOffset(offset: number, modeChange: FanModeRequest | null) {
+    setOffset(offset: number) {
       if (profile?.offsetBlockedReason !== null || profile.offsetPct === null ||
           (offset === profile.offsetPct && !profile.offsetNeedsSave)) return null;
       const expected = { mode: profile.currentMode, slot: profile.offsetSlot, offsetPct: profile.offsetPct };
-      return run(() => setFanOffset(expected, offset, modeChange));
+      return run(() => setFanOffset(expected, offset));
     },
   };
 }

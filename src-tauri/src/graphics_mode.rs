@@ -209,7 +209,7 @@ impl Controller {
     ) -> Result<()> {
         let scope = self.scope()?;
         let _hardware = hal.begin_write()?;
-        allowed(hal, display)?;
+        allowed(display)?;
         scope.with_io(hal, |io| apply(io, &self.store, request))
     }
     pub fn reboot(
@@ -220,16 +220,13 @@ impl Controller {
     ) -> Result<()> {
         let scope = self.scope()?;
         let _hardware = hal.begin_write()?;
-        allowed(hal, display)?;
+        allowed(display)?;
         scope.with_io(hal, |io| reboot(io, &self.store, expected))
     }
 }
-fn allowed(hal: &crate::hal::Hal, display: &crate::display::Controller) -> Result<()> {
+fn allowed(display: &crate::display::Controller) -> Result<()> {
     if display.trial_pending()? {
         bail!("请先保留或恢复刷新率试用，再修改显卡模式");
-    }
-    if crate::fanctl::software::active(hal)? {
-        bail!("请先确认风扇已退出软件调速，再修改显卡模式");
     }
     Ok(())
 }

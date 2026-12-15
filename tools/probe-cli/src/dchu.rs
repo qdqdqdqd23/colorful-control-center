@@ -1,4 +1,4 @@
-//! 探测复用桌面 HAL。写入仅开放带即时回读的风扇档位和偏移、以及带恢复的充电保护阈值，不改 AppSettings。
+//! 探测复用桌面 HAL。风扇查询只读；显式写入仅用于带恢复的充电保护阈值及电压测试。
 #[allow(dead_code)]
 #[path = "../../../src-tauri/src/hal/firmware.rs"]
 mod firmware;
@@ -28,21 +28,8 @@ impl Dchu {
     pub fn read_settings(&self, page: i32, offset: i32, length: usize) -> Result<Vec<u8>> {
         self.0.read_settings(page, offset, length)
     }
-    pub fn firmware_fan_cycle_running(&self) -> Result<Option<bool>> {
-        self.0.firmware_fan_cycle_running()
-    }
     pub fn fan_offset_raw(&self) -> Result<u8> {
         self.0.read_fan_offset(firmware::reviewed_dsdt())
-    }
-    pub fn set_fan_mode(&self, mode: u8) -> Result<()> {
-        self.0.set_fan_mode_verified(mode)
-    }
-    pub fn restore_fan_mode(&self, mode: u8) -> Result<()> {
-        self.0.force_restore_fan_mode(mode)
-    }
-    pub fn set_fan_offset(&self, raw: u8) -> Result<()> {
-        self.0
-            .set_fan_offset_verified(firmware::reviewed_dsdt(), raw)
     }
 }
 

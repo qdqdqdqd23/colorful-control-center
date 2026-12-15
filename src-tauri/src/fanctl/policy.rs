@@ -18,8 +18,6 @@ pub(crate) enum ModePolicy {
         saved_mode: u8,
         #[serde(deserialize_with = "Option::deserialize")]
         offset_pct: Option<u8>,
-        #[serde(skip_serializing_if = "Option::is_none")]
-        rpm_revision: Option<[u8; 32]>,
     },
 }
 
@@ -29,47 +27,7 @@ impl ModePolicy {
             mode,
             saved_mode,
             offset_pct,
-            rpm_revision: None,
         }
-    }
-
-    pub(crate) fn bind_rpm(mut self, hal: &crate::hal::Hal, power_mode: u8) -> Result<Self> {
-        if let Self::Explicit {
-            mode: super::FAN_MODE_CUSTOM,
-            rpm_revision,
-            ..
-        } = &mut self
-            && let Some(curves) = super::rpm::preset_curves(hal, power_mode)?
-        {
-            *rpm_revision = super::rpm::revision(&curves)?;
-        }
-        Ok(self)
-    }
-
-    pub(super) fn reviewed_curves(
-        self,
-        hal: &crate::hal::Hal,
-        power_mode: u8,
-    ) -> Result<Option<super::rpm::Curves>> {
-        let Self::Explicit {
-            mode: super::FAN_MODE_CUSTOM,
-            rpm_revision,
-            ..
-        } = self
-        else {
-            return Ok(None);
-        };
-        let curves = super::rpm::preset_curves(hal, power_mode)?;
-        let revision = curves
-            .as_ref()
-            .map(super::rpm::revision)
-            .transpose()?
-            .flatten();
-        ensure!(
-            rpm_revision == revision,
-            "目标预设的已应用 RPM 曲线已变化，请重新预览"
-        );
-        Ok(curves)
     }
 
     pub fn mode(self) -> Option<u8> {
@@ -102,14 +60,9 @@ impl ModePolicy {
             Self::Explicit {
                 mode,
                 offset_pct,
-                rpm_revision,
                 ..
             } => {
                 validate_mode(mode)?;
-                ensure!(
-                    rpm_revision.is_none() || mode == super::FAN_MODE_CUSTOM,
-                    "RPM 曲线版本需要自定义风扇模式"
-                );
                 ensure!(
                     saved == mode
                         || mode == FAN_MODE_NOISELESS
@@ -131,7 +84,7 @@ impl ModePolicy {
             "风扇加速缺少明确的档位目标"
         );
         if let Some(mode) = self.mode() {
-            super::boost::validate_active_fan(turbo, super::FanTarget::Firmware(mode))?;
+            super::boost::validate_active_fan(turbo, mode)?;
         }
         Ok(())
     }

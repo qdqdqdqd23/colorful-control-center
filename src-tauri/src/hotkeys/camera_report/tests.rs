@@ -93,7 +93,7 @@ fn all_reports_sync_only_the_original_camera_byte_without_device_commands() {
         (CameraReport::Camera(true), 1),
         (CameraReport::CameraMicrophone(true), 1),
     ] {
-        let hal = Hal::test_instance(reset(0xFE), None);
+        let hal = Hal::test_instance(reset(0xFE));
         let permission = identity(&hal).unwrap();
         STATE.with_borrow(|state| assert!(state.writes.is_empty()));
         let result = handle(&hal, &permission, report).unwrap();
@@ -186,7 +186,7 @@ fn compensation_failures_keep_both_diagnostics_and_a_later_report_can_resynchron
 
 #[test]
 fn capability_failure_and_invalid_runtime_permission_do_not_mutate_the_cache() {
-    let hal = Hal::test_instance(reset(0), None);
+    let hal = Hal::test_instance(reset(0));
     STATE.with_borrow_mut(|state| state.fail_reads.push(1));
     assert!(identity(&hal).unwrap_err().to_string().contains("不可读取"));
     assert!(handle(&hal, "old-rules", CameraReport::Camera(true)).is_err());

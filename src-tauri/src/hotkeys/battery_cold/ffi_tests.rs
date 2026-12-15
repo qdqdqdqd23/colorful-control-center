@@ -47,7 +47,7 @@ unsafe extern "system" fn exchange(
 fn native_adapter_uses_the_exact_injected_ec_query_and_never_falls_back_to_system_power() {
     REQUESTS.with_borrow_mut(Vec::clear);
     let dchu = Dchu::test_io(packet, settings, send, save).with_test_exchange(exchange);
-    let hal = Hal::test_instance(dchu, None);
+    let hal = Hal::test_instance(dchu);
     assert!(identity(&hal).is_ok());
     assert_eq!(temperature(&Native(&hal)).unwrap(), 10);
     assert!(Native(&hal).power().is_err());

@@ -63,7 +63,7 @@ fn native_adapter_uses_injected_exact_packets_and_never_falls_back_to_system_pow
     WRITES.with_borrow_mut(Vec::clear);
     CACHE.with_borrow_mut(|cache| *cache = [0, 17]);
     let dchu = Dchu::test_io(packet, read, send, write).with_test_exchange(exchange);
-    let hal = Hal::test_instance(dchu, None);
+    let hal = Hal::test_instance(dchu);
     let native = Native::new(&hal);
     let rule = native.rule().unwrap();
     assert_eq!(rule.version, [1, 0]);

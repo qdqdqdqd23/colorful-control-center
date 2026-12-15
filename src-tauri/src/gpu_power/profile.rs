@@ -32,7 +32,6 @@ impl Target {
 pub struct Review {
     pub before: Device,
     pub target: model::Target,
-    pub software_fan_running: bool,
 }
 impl Review {
     pub(crate) fn independent_stages(&self) -> Result<Stages> {
@@ -78,7 +77,6 @@ impl scope::Scope<'_> {
         Ok(Review {
             before: current,
             target: target.values,
-            software_fan_running: crate::fanctl::software::read_for_handoff(hal)?.is_some(),
         })
     }
 }

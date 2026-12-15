@@ -58,10 +58,7 @@ unsafe extern "system" fn write(_: i32, _: i32, _: i32, _: *const u8) -> i32 {
 fn package_and_platform_power_are_only_sampled_for_the_window() {
     use super::cpu_package_power::Reading;
     let _fixture = SHARED_FIXTURE.lock().unwrap();
-    let hal = Hal::test_instance(
-        oem_dchu::Dchu::test_io(healthy_buffer, read, set, write),
-        None,
-    );
+    let hal = Hal::test_instance(oem_dchu::Dchu::test_io(healthy_buffer, read, set, write));
     let now = Instant::now();
     let mut display = DisplaySampling::default();
     let tray = hal.display_snapshot(&mut display, now, DisplayScope::Tray);
@@ -108,10 +105,7 @@ fn platform_power_uses_read_only_window_samples_and_restarts_its_baseline() {
 
     let _fixture = SHARED_FIXTURE.lock().unwrap();
     let energy = Arc::new(Energy::default());
-    let hal = Hal::test_instance(
-        oem_dchu::Dchu::test_io(healthy_buffer, read, set, write),
-        None,
-    )
+    let hal = Hal::test_instance(oem_dchu::Dchu::test_io(healthy_buffer, read, set, write))
     .with_test_msr(energy.clone());
     let mut display = DisplaySampling::default();
     let now = Instant::now();
@@ -159,7 +153,7 @@ fn display_snapshots_read_current_mode_and_keep_other_readings_when_it_fails() {
         4096
     }
     let io = oem_dchu::Dchu::test_io(healthy_buffer, read_mode, set, write);
-    let hal = Hal::test_instance(io, None);
+    let hal = Hal::test_instance(io);
     let mut sampling = DisplaySampling::default();
     let now = Instant::now();
     assert!(hal.snapshot().oem_power_mode.is_none());
@@ -194,7 +188,7 @@ fn display_snapshots_read_current_mode_and_keep_other_readings_when_it_fails() {
 #[test]
 fn current_transport_failure_clears_availability_and_old_readings_then_can_recover() {
     let _fixture = SHARED_FIXTURE.lock().unwrap();
-    let hal = Hal::test_instance(oem_dchu::Dchu::test_io(buffer, read, set, write), None);
+    let hal = Hal::test_instance(oem_dchu::Dchu::test_io(buffer, read, set, write));
     FAIL.store(false, Ordering::SeqCst);
     MEMORY_READS.store(0, Ordering::SeqCst);
     let first = hal.snapshot();
@@ -231,7 +225,7 @@ fn tray_history_reads_temperature_without_mode_or_firmware_memory() {
     FAIL.store(false, Ordering::SeqCst);
     MEMORY_READS.store(0, Ordering::SeqCst);
     MEMORY_FAIL.store(false, Ordering::SeqCst);
-    let hal = Hal::test_instance(oem_dchu::Dchu::test_io(buffer, read, set, write), None);
+    let hal = Hal::test_instance(oem_dchu::Dchu::test_io(buffer, read, set, write));
     let mut sampling = DisplaySampling::default();
     let now = Instant::now();
     let tray = hal.display_snapshot(&mut sampling, now, DisplayScope::Tray);
@@ -286,7 +280,7 @@ fn display_cache_reads_two_warm_fields_and_refreshes_independently() {
     }
     DISPLAY.with_borrow_mut(|fixture| fixture.clock = 2400);
     let take = || DISPLAY.with_borrow_mut(|fixture| std::mem::take(&mut fixture.calls));
-    let hal = Hal::test_instance(oem_dchu::Dchu::test_io(packet, settings, set, write), None);
+    let hal = Hal::test_instance(oem_dchu::Dchu::test_io(packet, settings, set, write));
     let t = Instant::now();
     let mut sampling = DisplaySampling::default();
     let mut sample = |seconds| {
@@ -341,7 +335,7 @@ fn tooltip_temperature_does_not_read_fan_inventory_or_shared_memory() {
         0
     }
     let io = oem_dchu::Dchu::test_io(temperature_only, unexpected_read, set, write);
-    let mut hal = Hal::test_instance(io, None);
+    let mut hal = Hal::test_instance(io);
     hal.test_nvidia = Some(std::sync::Arc::new(|| {
         Ok(Some(NvidiaSnapshot {
             temp_c: Some(41.0),
@@ -356,7 +350,7 @@ fn tooltip_temperature_does_not_read_fan_inventory_or_shared_memory() {
 
 #[test]
 fn isolated_missing_providers_never_load_real_dll_or_nvml() {
-    let hal = Hal::test_instance(oem_dchu::Dchu::test_io(buffer, read, set, write), None);
+    let hal = Hal::test_instance(oem_dchu::Dchu::test_io(buffer, read, set, write));
     hal.dchu.lock().unwrap().take();
     let result = hal.snapshot();
     assert!(!result.dchu_available);
@@ -368,7 +362,7 @@ fn isolated_missing_providers_never_load_real_dll_or_nvml() {
 #[test]
 fn power_suspend_preserves_cpu_monitoring_and_marks_gpu_as_paused() {
     let _fixture = SHARED_FIXTURE.lock().unwrap();
-    let hal = Hal::test_instance(oem_dchu::Dchu::test_io(buffer, read, set, write), None);
+    let hal = Hal::test_instance(oem_dchu::Dchu::test_io(buffer, read, set, write));
     FAIL.store(false, Ordering::SeqCst);
     hal.suspend_gpu(true).unwrap();
     let snapshot = hal.snapshot();
@@ -385,7 +379,7 @@ fn power_suspend_preserves_cpu_monitoring_and_marks_gpu_as_paused() {
 #[test]
 fn shared_memory_failure_keeps_current_cpu_and_fan_transport_available() {
     let _fixture = SHARED_FIXTURE.lock().unwrap();
-    let hal = Hal::test_instance(oem_dchu::Dchu::test_io(buffer, read, set, write), None);
+    let hal = Hal::test_instance(oem_dchu::Dchu::test_io(buffer, read, set, write));
     FAIL.store(false, Ordering::SeqCst);
     MEMORY_FAIL.store(true, Ordering::SeqCst);
     let failed = hal.snapshot();
@@ -402,7 +396,7 @@ fn shared_memory_failure_keeps_current_cpu_and_fan_transport_available() {
 fn serialized_sample_exposes_distinct_gpu2_and_system_channels() {
     let _fixture = SHARED_FIXTURE.lock().unwrap();
     let io = oem_dchu::Dchu::test_io(healthy_buffer, read, set, write);
-    let snapshot = serde_json::to_value(Hal::test_instance(io, None).snapshot()).unwrap();
+    let snapshot = serde_json::to_value(Hal::test_instance(io).snapshot()).unwrap();
     assert_eq!(snapshot["fan"]["cpu"]["tempC"], 60.0);
     assert_eq!(snapshot["fan"]["gpu1"]["tempC"], 55.0);
     assert_eq!(snapshot["fan"]["gpu2"]["tempC"], 49.0);
@@ -422,7 +416,7 @@ fn invalid_channel_map_does_not_fabricate_fan_data_or_drop_cpu_temperature() {
     }
     let _fixture = SHARED_FIXTURE.lock().unwrap();
     let io = oem_dchu::Dchu::test_io(buffer_without_channel_map, read, set, write);
-    let snapshot = Hal::test_instance(io, None).snapshot();
+    let snapshot = Hal::test_instance(io).snapshot();
     assert!(snapshot.dchu_available);
     assert_eq!(snapshot.fan.cpu.temp_c, Some(60.0));
     assert!(snapshot.fan.cpu.rpm.is_none());
@@ -438,7 +432,7 @@ fn invalid_channel_map_does_not_fabricate_fan_data_or_drop_cpu_temperature() {
 
 #[test]
 fn isolated_keyboard_inventory_requires_explicit_provider_and_keeps_errors() {
-    let mut hal = Hal::test_instance(oem_dchu::Dchu::test_io(buffer, read, set, write), None);
+    let mut hal = Hal::test_instance(oem_dchu::Dchu::test_io(buffer, read, set, write));
     assert!(
         hal.usb_keyboard_present()
             .unwrap_err()

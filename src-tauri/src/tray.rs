@@ -56,7 +56,7 @@ fn menu_data(app: &AppHandle) -> MenuData {
     MenuData {
         controls: controls::menu_controls(app),
         profiles: match crate::profiles::list(app) {
-            Ok(list) => Some(list.into_iter().map(|profile| profile.name).collect()),
+            Ok(list) => Some(list.profiles.into_iter().map(|profile| profile.name).collect()),
             Err(error) => {
                 log::error!("[tray] 档案列表：{error:#}");
                 None

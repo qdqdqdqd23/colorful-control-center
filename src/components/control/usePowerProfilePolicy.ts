@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { pausePowerProfilePolicy, readPowerProfilePolicy, reloadPowerProfilePolicy, resetPowerProfilePolicy, restorePowerProfilePolicy, savePowerProfilePolicy, setPowerProfilePolicyEnabled,
   type PowerPolicyRecord, type PowerPolicyRequest, type PowerPolicyTrigger, type PowerPolicyView } from "../../api/client";
-import { loadBackgroundProfile, useProfileList, type ProfileSelection } from "../../app/useProfileReads";
+import { loadBackgroundProfile, rejectedProfiles, useProfileList, type ProfileSelection } from "../../app/useProfileReads";
 import { toast } from "../use-toast";
 import { useOemConflict } from "../OemConflictHost";
 
@@ -17,7 +17,7 @@ export function usePowerProfilePolicy(active: boolean, revision: number) {
   const [busy, setBusy] = useState(false), [error, setError] = useState<string | null>(null), [readError, setReadError] = useState<string | null>(null), [listError, setListError] = useState<string | null>(null);
   const [selectionRevision, setSelectionRevision] = useState(0);
   const generation = useRef(0), dirty = useRef(false), writing = useRef(false), reading = useRef<Promise<PowerPolicyView> | null>(null);
-  const { profiles, reload: reloadList, status: profileStatus } = useProfileList(active, setListError);
+  const { profiles, rejected, reload: reloadList, status: profileStatus } = useProfileList(active, setListError);
   const choices = useSelections(active, draft, revision + selectionRevision);
   const reload = useCallback(async (reset = false, afterWrite = false) => {
     if (writing.current && !afterWrite) return;
@@ -73,7 +73,8 @@ export function usePowerProfilePolicy(active: boolean, revision: number) {
   const toggle = (enabled: boolean) => view?.record
     ? run(() => setPowerProfilePolicyEnabled(view.record!, enabled), enabled ? "自动档案已启用" : "自动档案已停用", false)
     : Promise.resolve();
-  return { view, draft, setDraft, profiles, choices, busy, edited: dirty.current, staleRules, error: error ?? readError ?? listError, request, refreshAfterExit,
+  return { view, draft, setDraft, profiles, choices, busy, edited: dirty.current, staleRules, profileNotice: rejectedProfiles(rejected),
+    error: error ?? readError ?? listError, request, refreshAfterExit,
     save: () => request ? run(() => savePowerProfilePolicy(request), "自动档案规则已保存") : Promise.resolve(),
     pause, toggle, restore: () => view?.record ? run(() => restorePowerProfilePolicy(view.record!), "初始规则已恢复，自动应用已暂停") : Promise.resolve(),
     reset: () => view?.resetRevision ? run(() => resetPowerProfilePolicy(view.resetRevision!), "旧规则已清除，自动应用保持停用") : Promise.resolve(),

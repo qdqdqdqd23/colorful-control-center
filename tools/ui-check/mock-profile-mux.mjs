@@ -11,7 +11,7 @@ export function previewProfileGraphicsMode(data, settings) {
   const current = captureProfileGraphicsMode(data), target = settings.graphicsMode;
   if (!current || current.owner !== target.owner || current.availableMask !== target.availableMask
     || target.mode < 1 || target.mode > 4 || !(current.availableMask & (1 << (target.mode - 1)))) throw new Error("档案显卡模式所属Windows或固件候选已变化");
-  return { before: structuredClone(data.graphicsMode), target: target.mode, softwareFanRunning: data.fan.software !== null };
+  return { before: structuredClone(data.graphicsMode), target: target.mode };
 }
 export function applyProfileGraphicsMode(data, settings) {
   const target = settings.graphicsMode;

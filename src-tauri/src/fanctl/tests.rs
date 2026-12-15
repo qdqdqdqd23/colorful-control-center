@@ -1,4 +1,4 @@
-use super::{ensure_manual_allowed, ensure_software_control_allowed};
+use super::ensure_manual_allowed;
 use crate::hal::{Hal, oem_dchu::Dchu};
 use std::cell::RefCell;
 
@@ -7,15 +7,13 @@ struct Wire {
     pages: [[u8; 256]; 8],
     running: u8,
     cycle_reply_tag: u8,
-    plan_readable: bool,
     wmi96: Option<i32>,
     packets: Vec<Vec<u8>>,
     writes: Vec<(i32, Vec<u8>)>,
     settings_writes: usize,
     fan_mode_bits: u8,
     offset_raw: u8,
-    fixed_tach: [Option<u16>; 2],
-    mode_tach: Option<(u8, [u16; 2])>,
+    sensor_reads: usize,
     offset_save_failure: Option<i32>,
     offset_command_failure: Option<u8>,
 }
@@ -28,15 +26,13 @@ impl Default for Wire {
             pages,
             running: 0,
             cycle_reply_tag: 0xB8,
-            plan_readable: true,
             wmi96: None,
             packets: vec![],
             writes: vec![],
             settings_writes: 0,
             fan_mode_bits: 0x02,
             offset_raw: 0,
-            fixed_tach: [None; 2],
-            mode_tach: None,
+            sensor_reads: 0,
             offset_save_failure: None,
             offset_command_failure: None,
         }
@@ -51,31 +47,8 @@ unsafe extern "system" fn buffer(command: i32, output: *mut u8) -> i32 {
         std::ptr::write_bytes(output, 0, 257);
     }
     if command == 12 {
-        let counters: [u16; 2] = wire(|w| {
-            if let Some((mode, counters)) = w.mode_tach
-                && mode == w.fan_mode_bits
-            {
-                return counters;
-            }
-            let pct = u32::from(ccc_core::fan::oem_duty_percent(w.offset_raw));
-            std::array::from_fn(|i| {
-                w.fixed_tach[i].unwrap_or(([60_000, 64_000][i] / (100 + 2 * pct)) as u16)
-            })
-        });
-        unsafe {
-            *output.add(1) = 1;
-            for (i, counter) in counters.into_iter().enumerate() {
-                std::ptr::copy_nonoverlapping(
-                    counter.to_be_bytes().as_ptr(),
-                    output.add(2 + i * 2),
-                    2,
-                );
-            }
-            *output.add(16) = 127;
-            *output.add(18) = 50;
-            *output.add(19) = 127;
-            *output.add(21) = 45;
-        }
+        wire(|state| state.sensor_reads += 1);
+        return 0;
     }
     if command == 13 {
         unsafe {
@@ -92,9 +65,6 @@ unsafe extern "system" fn buffer(command: i32, output: *mut u8) -> i32 {
 }
 unsafe extern "system" fn settings(page: i32, offset: i32, length: i32, output: *mut u8) -> i32 {
     wire(|w| unsafe {
-        if (page, offset) == (4, 81) && !w.plan_readable {
-            return 0;
-        }
         std::ptr::copy_nonoverlapping(
             w.pages[page as usize][offset as usize..].as_ptr(),
             output,
@@ -203,7 +173,6 @@ fn hal() -> Hal {
         Dchu::test_io(buffer, settings, send, save)
             .with_test_exchange(exchange)
             .with_test_integer(integer),
-        None,
     )
 }
 #[test]
@@ -246,7 +215,6 @@ fn empty_capabilities_and_invalid_status_never_authorize_fan_writes() {
             w.running = state;
         });
         assert!(ensure_manual_allowed(&hal).is_err());
-        assert!(ensure_software_control_allowed(&hal).is_err());
         assert!(crate::fanctl::set_mode(&hal, 0).is_err());
     }
     assert_no_writes();
@@ -274,7 +242,6 @@ fn version_zero_obeys_confirmed_wmi96_bit_seven() {
     for flags in [0, 0x20] {
         wire(|w| w.wmi96 = Some(flags));
         ensure_manual_allowed(&hal).unwrap();
-        ensure_software_control_allowed(&hal).unwrap();
     }
     wire(|w| assert!(w.packets.is_empty()));
     assert_no_writes();
@@ -305,37 +272,12 @@ fn production_entrypoints_refuse_running_firmware_before_every_fan_or_mode_write
                 offset_pct: 0,
             },
             0,
-            None,
-            || false,
-        )
-        .map(|_| ()),
+        ),
         crate::fanctl::apply_curve(&hal, None, None, None),
         crate::fanctl::rpm::apply(&hal, &Default::default()),
-        crate::fanctl::software::apply(&hal, &Default::default()),
         crate::powerctl::mode::checkpoint(&hal, 2).map(|_| ()),
     ] {
         assert!(result.unwrap_err().to_string().contains("除尘"));
     }
-    assert_no_writes();
-}
-#[test]
-fn software_curve_requires_a_readable_plan_with_both_triggers_off() {
-    let hal = hal();
-    for (marker, flags, hour) in [(0, 0, 0), (2, 0, 0), (1, 0, 24), (1, 1, 0), (1, 128, 0)] {
-        wire(|w| w.pages[4][81..84].copy_from_slice(&[marker, flags, hour]));
-        ensure_manual_allowed(&hal).unwrap();
-        assert!(ensure_software_control_allowed(&hal).is_err());
-    }
-    wire(|w| w.pages[4][81..84].copy_from_slice(&[1, 0, 23]));
-    ensure_software_control_allowed(&hal).unwrap();
-    wire(|w| w.plan_readable = false);
-    ensure_manual_allowed(&hal).unwrap();
-    assert!(ensure_software_control_allowed(&hal).is_err());
-    wire(|w| {
-        w.pages[7][10] = 0;
-        w.pages[7][6] = 128;
-        w.running = 7;
-    });
-    ensure_software_control_allowed(&hal).unwrap();
     assert_no_writes();
 }

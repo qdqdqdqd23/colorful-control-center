@@ -27,7 +27,7 @@ namespace ColorfulControlCenter.Installer
         private string replacementDirectory;
         private InstallationRequest request;
         private Exception failure;
-        private bool busy, editingLocation;
+        private bool busy, editingLocation, restartRequired;
         private InstallerStep step;
         private StackPanel body;
         private TextBox directoryBox;
@@ -194,6 +194,7 @@ namespace ColorfulControlCenter.Installer
         {
             busy = true;
             failure = null;
+            restartRequired = false;
             ShowStep(InstallerStep.Install);
             bool installed = false;
             try { installed = await install(request, new Progress<InstallProgress>(UpdateProgress), ConfirmControllerClose); }
@@ -313,6 +314,7 @@ namespace ColorfulControlCenter.Installer
         private void UpdateProgress(InstallProgress progress)
         {
             if (!busy || progressBar == null) return;
+            if (progress.RestartRequired) restartRequired = true;
             bool preparing = progress.Fraction.HasValue;
             if (progressBar.IsIndeterminate == preparing)
             {

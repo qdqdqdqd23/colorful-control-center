@@ -28,7 +28,6 @@ export interface SupplyModeReview extends SupplyConditions<OemModeTarget | null>
   acMode: number;
   onAc: boolean | null;
   targets: OemModeTarget[];
-  softwareFanActive: boolean;
   currentEnergy: OemEnergyState;
   dcModePower: boolean;
   gpu: SupplyConditions<SupplyGpuCandidate> & { supported: boolean; current: GpuPowerDevice | null };
@@ -49,8 +48,6 @@ export interface SupplyModeRecovery {
   initialFanMode: number;
   currentFanOffset: number | null;
   initialFanOffset: number | null;
-  currentSoftwareFan: boolean;
-  initialSoftwareFan: boolean;
   fanSavedSettingsChanged: boolean;
   currentSystem: [string, [number, number] | null] | null;
   initialSystem: [string, [number, number] | null] | null;

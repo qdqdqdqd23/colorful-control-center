@@ -82,10 +82,11 @@ export function FanCurveConfiguration({ model, profile, active, onClose }: Edito
         {layout => fans.map(fan => {
           const props = { ...layout, id: fan.id, source: revision, editable, busy: model.writing };
           if ("points" in fan && changes.kind === "rpmTable") {
-            const current = (saved?.kind === "rpmTable" && saved.curves[fan.id]) || fan.points;
-            return <RpmCurveEditor key={fan.id} {...props} current={current} maximumRpm={fan.maximumRpm}
-              draft={changes.curves[fan.id] ?? current} onChange={next => setChanges(previous => previous.kind === "rpmTable"
-                ? { kind: "rpmTable", curves: changeCurve(previous.curves, fan.id, sameRpmCurve(current, next) ? undefined : next) }
+            const savedCurve = saved?.kind === "rpmTable" ? saved.curves[fan.id] : undefined;
+            const initial = savedCurve?.maximumRpm === fan.maximumRpm ? savedCurve : fan;
+            return <RpmCurveEditor key={fan.id} {...props} current={fan}
+              draft={changes.curves[fan.id] ?? initial} onChange={next => setChanges(previous => previous.kind === "rpmTable"
+                ? { kind: "rpmTable", curves: changeCurve(previous.curves, fan.id, sameRpmCurve(initial, next) ? undefined : next) }
                 : previous)} />;
           }
           if ("points" in fan || changes.kind !== "twoPoint") return null;

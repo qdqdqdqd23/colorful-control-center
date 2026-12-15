@@ -9,7 +9,6 @@ pub(super) fn transact_locked(
     initial: Option<&Checkpoint>,
 ) -> Result<Outcome> {
     let _write = hal.begin_write()?;
-    check_background_software(hal, settings, review)?;
     let (before, patches) = preflight(hal, gpu, settings, devices, initial)?;
     check_mode_review(&before, review)?;
     review::ready(devices, &before)?;
@@ -28,17 +27,7 @@ pub(super) fn transact_locked(
         &mut touched,
         &mut steps,
         review,
-    )
-    .and_then(|_| {
-        if !review.background() && settings.fan_software_curves.is_some() {
-            stage(
-                &mut steps,
-                "软件曲线恢复确认",
-                hal.acknowledge_software_fan_restart(),
-            )?;
-        }
-        Ok(())
-    });
+    );
     if result.is_err() {
         rollback(hal, gpu, devices, &before, &mut touched, &mut steps);
     }
@@ -64,20 +53,18 @@ fn finish_targets(
         .offsets(gpu, settings, &mut touched.gpu, steps)?;
     guard(steps, review)?;
     before.graphics.close(
-        hal,
         devices,
         before.mode.as_ref(),
-        &mut touched.fan,
         steps,
         &mut || check_authority(review),
     )?;
     guard(steps, review)?;
-    mux::execute(hal, devices, before.mux.as_ref(), &mut touched.fan, steps)?;
+    mux::execute(hal, devices, before.mux.as_ref(), steps)?;
     if settings.gpu_power.is_some() || before.mode.is_some() {
         stage(
             steps,
             "独显目标复核",
-            before.graphics.recheck(hal, devices, before.mode.as_ref()),
+            before.graphics.recheck(devices, before.mode.as_ref()),
         )?;
     }
     if settings.display.is_some() {
@@ -142,11 +129,7 @@ fn apply_controls(
         stage(
             steps,
             "性能选项",
-            options.execute(
-                hal,
-                crate::profiles::model::fan_target(settings).is_none(),
-                &mut touched.options,
-            ),
+            options.execute(hal, &mut touched.options),
         )?;
     }
     apply_fan_targets(hal, settings, before, steps, touched, review)?;
@@ -214,10 +197,10 @@ fn apply_fan_targets(
     touched: &mut Touched,
     review: ModeReview<'_>,
 ) -> Result<()> {
-    if before.fan.is_some() && crate::profiles::model::fan_target(settings).is_some() {
+    if before.fan.is_some() {
         guard(steps, review)?;
         touched.fan = true;
-        apply_fan(hal, settings, steps, touched, review)?;
+        apply_fan(hal, settings, steps, review)?;
     }
     if let (Some(offset), Some(pct)) = (&before.offset, settings.fan_offset_pct) {
         guard(steps, review)?;
@@ -240,19 +223,8 @@ fn apply_fan(
     hal: &Hal,
     settings: &ProfileSettings,
     steps: &mut Vec<ApplyStep>,
-    touched: &mut Touched,
     review: ModeReview<'_>,
 ) -> Result<()> {
-    guard(steps, review)?;
-    if let Some(curves) = &settings.fan_software_curves {
-        check_background_software(hal, settings, review)?;
-        let result = if review.background() {
-            fanctl::software::apply(hal, curves)
-        } else {
-            fanctl::software::apply_manual(hal, curves)
-        };
-        return stage(steps, "软件风扇曲线", result);
-    }
     if settings.fan_curves.is_some() {
         let p = points(settings);
         stage(
@@ -260,11 +232,8 @@ fn apply_fan(
             "风扇曲线",
             fanctl::apply_curve(hal, p[0], p[1], p[2]),
         )?;
-    }
-    guard(steps, review)?;
-    if let Some(curves) = &settings.fan_rpm_curves {
+    } else if let Some(curves) = &settings.fan_rpm_curves {
         stage(steps, "十级 RPM 曲线", fanctl::rpm::apply(hal, curves))?;
-        touched.rpm_applied = true;
     }
     guard(steps, review)?;
     if let Some(mode) = settings.fan_mode {

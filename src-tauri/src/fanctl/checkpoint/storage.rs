@@ -1,14 +1,12 @@
 use super::{FanCheckpoint, Patch};
 use anyhow::{Result, anyhow, bail};
-use ccc_core::{fan::OemCurveTable, rpm::Pair, software_fan::Curves};
+use ccc_core::{fan::OemCurveTable, rpm::Pair};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 
 #[derive(Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct StoredCheckpoint {
-    #[serde(deserialize_with = "Option::deserialize")]
-    software: Option<Curves>,
     #[serde(deserialize_with = "Option::deserialize")]
     curve_table: Option<OemCurveTable>,
     #[serde(deserialize_with = "Option::deserialize")]
@@ -36,7 +34,6 @@ struct StoredPatch {
 impl FanCheckpoint {
     pub(crate) fn stored(&self) -> StoredCheckpoint {
         StoredCheckpoint {
-            software: self.software.clone(),
             curve_table: self.table,
             rpm_pairs: self.rpm_pairs.as_ref().map(|pairs| {
                 pairs
@@ -71,9 +68,6 @@ impl StoredCheckpoint {
         if self.curve_table.is_some() && self.rpm_pairs.is_some() {
             bail!("风扇恢复记录无效");
         }
-        if let Some(curves) = &self.software {
-            ccc_core::software_fan::validate(curves).map_err(anyhow::Error::msg)?;
-        }
         if self
             .curve_table
             .is_some_and(|rows| rows.iter().all(Option::is_none))
@@ -87,7 +81,6 @@ impl StoredCheckpoint {
             .transpose()?;
         let fields = parse_fields(&self.fields, self.option_writes_mode)?;
         Ok(FanCheckpoint {
-            software: self.software.clone(),
             table: self.curve_table,
             rpm_pairs,
             fields,
@@ -163,7 +156,6 @@ mod tests {
     use super::*;
     fn checkpoint() -> FanCheckpoint {
         FanCheckpoint {
-            software: None,
             option_writes_mode: None,
             table: Some([Some([7; 14]), None, None]),
             rpm_pairs: None,

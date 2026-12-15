@@ -72,7 +72,7 @@ pub(super) fn preflight(
         .as_ref()
         .map(|target| devices.graphics_mode.preview_profile(hal, target))
         .transpose()?;
-    let fan = fan_preflight(hal, settings, &graphics, mux.as_ref())?;
+    let fan = fan_preflight(hal, settings)?;
     let (patches, power) = power_patches(hal, settings)?;
     let runtime = settings
         .runtime_cpu
@@ -92,11 +92,6 @@ pub(super) fn preflight(
             options,
             fan,
             offset,
-            rpm_applied: settings
-                .fan_rpm_curves
-                .as_ref()
-                .map(|_| fanctl::rpm::AppliedCurves::load(hal))
-                .transpose()?,
             power,
             graphics,
             mux,
@@ -143,24 +138,13 @@ pub(in crate::profiles) fn options_preflight(
 fn fan_preflight(
     hal: &Hal,
     settings: &ProfileSettings,
-    graphics: &graphics::Plan,
-    mux: Option<&crate::graphics_mode::profile::Review>,
 ) -> Result<Option<fanctl::FanCheckpoint>> {
     let include_curve = settings.fan_curves.is_some() || settings.fan_rpm_curves.is_some();
-    if settings.fan_mode.is_none() && !include_curve && settings.fan_software_curves.is_none() {
-        let handoff = graphics.needs_fan_snapshot()
-            || mux.is_some_and(|review| review.changes() && review.software_fan_running);
-        return handoff.then(|| fanctl::checkpoint(hal, false)).transpose();
+    if settings.fan_mode.is_none() && !include_curve {
+        return Ok(None);
     }
     fanctl::ensure_manual_allowed(hal)?;
     let profile = fanctl::read_firmware_profile(hal)?;
-    if let Some(curves) = &settings.fan_software_curves {
-        if graphics.deferred {
-            fanctl::software::validate_points(hal, curves)?;
-        } else {
-            fanctl::software::validate(hal, curves)?;
-        }
-    }
     if settings
         .fan_mode
         .is_some_and(|mode| !profile.available_modes.contains(&mode))

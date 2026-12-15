@@ -11,7 +11,7 @@ pub(super) use options::restore_options_snapshot;
 #[cfg(test)]
 use options::write_target;
 pub(crate) use options::{
-    Change, FanTarget, Plan, ensure_fan_allowed, ensure_fan_allowed_on, validate_active_fan,
+    Change, Plan, ensure_fan_allowed, ensure_fan_allowed_on, validate_active_fan,
 };
 mod driver;
 mod request;
@@ -251,8 +251,6 @@ pub(super) fn prepare_recovery(
         }
     }
     if target.command & 0x40 != 0 {
-        *fan_attempted |= fanctl::software::active(hal)?;
-        fanctl::software::stop_safely(hal)?;
         fanctl::handoff_for_turbo(hal, fan_attempted)?;
     }
     Ok(())
@@ -404,13 +402,10 @@ pub fn apply(hal: &Hal, request: &Request) -> Result<()> {
     let driver = active_driver(hal)?;
     let current = hal.with_dchu(|io| preview(io, driver))?;
     let (next, fan) = current.target(request)?;
-    if fan.is_some() && fanctl::software::active(hal)? {
-        bail!("请先退出软件风扇曲线，再应用性能选项");
-    }
     let remember_quiet = matches!(
         request.quiet_fan,
         Some(QuietTarget::EntertainmentOn | QuietTarget::EntertainmentOff)
     );
     let plan = Plan::from_preview(hal, current, next, fan, remember_quiet)?;
-    plan.execute(hal, true, &mut Change::default())
+    plan.execute(hal, &mut Change::default())
 }

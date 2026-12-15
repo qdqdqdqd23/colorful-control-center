@@ -48,7 +48,7 @@ fn evidence() -> Evidence {
 #[test]
 fn preview_binds_saved_ac_and_complete_mode_effects() {
     let mut facts = evidence();
-    let first = review(&facts, false).unwrap().unwrap();
+    let first = review(&facts).unwrap().unwrap();
     assert_eq!(
         first.device_identity,
         "4cd7f2174359d86a2e92c95e7c6399cd6c2115ef992b940b18400f26232d5151"
@@ -70,17 +70,17 @@ fn preview_binds_saved_ac_and_complete_mode_effects() {
     );
     facts.current_mode = 3;
     facts.on_ac = Some(true);
-    let changed = review(&facts, false).unwrap().unwrap();
+    let changed = review(&facts).unwrap().unwrap();
     assert_eq!(first.identity, changed.identity);
     assert_ne!(first.revision, changed.revision);
     facts.energy.energy_star = Some(2);
-    let energy_changed = review(&facts, false).unwrap().unwrap();
+    let energy_changed = review(&facts).unwrap().unwrap();
     assert_eq!(first.identity, energy_changed.identity);
     assert_ne!(changed.revision, energy_changed.revision);
     facts.ac_mode = 3;
     assert_ne!(
         first.identity,
-        review(&facts, false).unwrap().unwrap().identity
+        review(&facts).unwrap().unwrap().identity
     );
 }
 #[test]
@@ -88,11 +88,11 @@ fn special_supply_and_startup_targets_are_not_conflated() {
     let mut facts = evidence();
     facts.model.product = 16577;
     facts.model.customer = 7;
-    let view = review(&facts, false).unwrap().unwrap();
+    let view = review(&facts).unwrap().unwrap();
     assert_eq!(view.battery.unwrap().mode, 3);
     assert_eq!(view.startup_battery.unwrap().mode, 1);
     facts.model.product = 20720;
-    let view = review(&facts, false).unwrap().unwrap();
+    let view = review(&facts).unwrap().unwrap();
     assert!(view.ac.is_none() && view.battery.is_none());
     assert_eq!(view.startup_battery.unwrap().mode, 1);
 }
@@ -100,10 +100,10 @@ fn special_supply_and_startup_targets_are_not_conflated() {
 fn unsupported_or_unavailable_choices_are_explicit() {
     let mut facts = evidence();
     facts.model.dc_mode_power = false;
-    assert!(review(&facts, false).unwrap().is_none());
+    assert!(review(&facts).unwrap().is_none());
     facts.model.customer = 22;
     assert_eq!(
-        review(&facts, false)
+        review(&facts)
             .unwrap()
             .unwrap()
             .battery
@@ -114,7 +114,7 @@ fn unsupported_or_unavailable_choices_are_explicit() {
     facts.model.customer = 1;
     facts.model.dc_mode_power = true;
     facts.ac_mode = 9;
-    assert!(review(&facts, false).is_err());
+    assert!(review(&facts).is_err());
 }
 
 #[test]
@@ -124,7 +124,7 @@ fn preview_keeps_supply_plan_selection_but_startup_and_resume_only_reload_curren
     for target in &mut facts.targets {
         target.power_plan = Some(2);
     }
-    let view = review(&facts, false).unwrap().unwrap();
+    let view = review(&facts).unwrap().unwrap();
     assert_eq!(view.ac.as_ref().unwrap().power_plan, Some(2));
     assert_eq!(view.battery.as_ref().unwrap().power_plan, Some(2));
     assert_eq!(view.startup_ac.as_ref().unwrap().power_plan, None);
@@ -137,7 +137,7 @@ fn preview_keeps_supply_plan_selection_but_startup_and_resume_only_reload_curren
 fn all_six_conditions_are_visible_even_when_current_supply_is_unknown() {
     let mut facts = evidence();
     facts.on_ac = None;
-    let view = review(&facts, false).unwrap().unwrap();
+    let view = review(&facts).unwrap().unwrap();
     assert_eq!(
         view.conditions()
             .map(|target| target.as_ref().unwrap().mode),

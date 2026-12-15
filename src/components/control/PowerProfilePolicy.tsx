@@ -30,6 +30,7 @@ export function PowerProfilePolicy({ active, revision }: { active: boolean; revi
     ? view?.paused ? "自动档案已暂停" : "自动档案已启用"
     : automatic ? "自动档案已关闭" : view || policy.error ? "自动档案状态未知" : "正在读取";
   const displayName = (name: string | null, reading: boolean) => name === null ? reading ? "正在读取" : "未知" : name || "不应用档案";
+  const notices = Array.from(new Set([startup.notice, policy.profileNotice].filter(Boolean)));
   return <GroupCard title="档案应用"
     actions={<FactStatus tone={automatic?.enabled && !view?.paused && !blocked ? "success" : "neutral"}>{state}</FactStatus>}>
     <FactList label="当前档案规则" layout="cards" compact facts={[
@@ -40,6 +41,7 @@ export function PowerProfilePolicy({ active, revision }: { active: boolean; revi
     ]} />
     {startup.lastRun && <p className="ccc-control-caption" role="status">{startup.lastRun}</p>}
     {view?.pending && <p className="ccc-control-caption" role="status">等待供电稳定或当前档案结束</p>}
+    {notices.map(notice => <p key={notice} className="ccc-control-caption is-warn" role="status">{notice}</p>)}
     {Array.from(new Set([startup.error, policy.error, view?.configurationError, view?.listenerError, view?.lastIssue].filter(Boolean)))
       .map(issue => <p key={issue} className="ccc-control-error" role="alert">{issue}</p>)}
     <div className="ccc-actions ccc-power-actions ccc-module-control-end">
@@ -75,6 +77,7 @@ function AutomaticProfileRules({ model: p }: { model: ReturnType<typeof usePower
         disabled={p.busy || blocked || !view?.record?.enabled && (!canEnable || !!p.staleRules.length)} onChange={enabled => void p.toggle(enabled)} />
     </SettingRow>
     {view?.pending && <p className="ccc-control-caption" role="status">等待供电稳定或当前档案结束</p>}
+    {p.profileNotice && <p className="ccc-control-caption is-warn" role="status">{p.profileNotice}</p>}
     {issues.map(issue => <p key={issue} className="ccc-control-error" role="alert">{issue}</p>)}
     {issues.length > 0 && <div className="ccc-actions">
       <Button icon="refresh" variant="secondary" size="compact" disabled={p.busy} onClick={() => void p.reread()}>重新读取并暂停</Button>

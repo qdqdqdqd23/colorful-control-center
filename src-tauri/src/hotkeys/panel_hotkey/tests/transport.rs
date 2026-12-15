@@ -60,7 +60,7 @@ fn hal() -> Hal {
     CALLS.with_borrow_mut(|c| *c = Calls::default());
     let dchu =
         Dchu::test_io(unused_buffer, unused_read, send, unused_write).with_test_exchange(query);
-    let mut hal = Hal::test_instance(dchu, None);
+    let mut hal = Hal::test_instance(dchu);
     hal.test_panel_inventory = Some(Arc::new(|| Ok(inventory(false))));
     hal
 }

@@ -12,7 +12,6 @@ use crate::{
     shutdown,
 };
 use anyhow::{Context, Result, anyhow, ensure};
-use ccc_core::software_fan::Curves;
 use tauri::{AppHandle, Emitter, Manager};
 
 pub(crate) fn sample_tooltip(app: &AppHandle, hal: &Hal, hardware: Option<&HardwareSnapshot>) {
@@ -48,19 +47,13 @@ pub(crate) fn sample_tooltip(app: &AppHandle, hal: &Hal, hardware: Option<&Hardw
 }
 
 fn tooltip_fan(hal: &Hal) -> Result<&'static str> {
-    if hal.fan_recovery_pending() {
-        Ok("正在恢复")
-    } else if fanctl::software::read(hal)?.is_some() {
-        Ok("软件曲线接管")
-    } else {
-        hal.with_dchu(|io| {
-            let mode = io.read_fan_mode()?;
-            Ok(fan_policy_label(
-                fanctl::selected_firmware_mode(io, mode, hal.reviewed_dsdt),
-                mode,
-            ))
-        })
-    }
+    hal.with_dchu(|io| {
+        let mode = io.read_fan_mode()?;
+        Ok(fan_policy_label(
+            fanctl::selected_firmware_mode(io, mode, hal.reviewed_dsdt),
+            mode,
+        ))
+    })
 }
 
 pub(super) fn menu_controls(app: &AppHandle) -> Controls {
@@ -122,24 +115,16 @@ fn read_presets(app: &AppHandle, hal: &Hal, blocked: Option<String>) -> Result<P
 
 fn read_fans(hal: &Hal, blocked: Option<String>) -> Result<Fans> {
     let profile = fanctl::read_firmware_profile(hal)?;
-    let software = fanctl::software::read(hal)?.is_some();
-    let recovering = hal.fan_recovery_pending();
-    let active = match (software || recovering, profile.selected_mode) {
-        (false, FAN_MODE_AUTO) => Some(FanAction::Auto),
-        (false, FAN_MODE_FULL_SPEED) => Some(FanAction::FullSpeed),
+    let active = match profile.selected_mode {
+        FAN_MODE_AUTO => Some(FanAction::Auto),
+        FAN_MODE_FULL_SPEED => Some(FanAction::FullSpeed),
         _ => None,
     };
     let choices = [FanAction::Auto, FanAction::FullSpeed]
         .into_iter()
         .filter(|action| profile.available_modes.contains(&fan_target(*action)))
         .collect();
-    let label = if recovering {
-        "正在恢复"
-    } else if software {
-        "软件曲线接管"
-    } else {
-        fan_policy_label(profile.selected_mode, profile.current_mode)
-    };
+    let label = fan_policy_label(profile.selected_mode, profile.current_mode);
     Ok(Fans {
         selected: profile.selected_mode,
         label,
@@ -194,30 +179,21 @@ fn admitted<T>(work: impl FnOnce() -> Result<T>) -> Result<T> {
     work()
 }
 
-fn preset_target(app: &AppHandle, wanted: u8) -> Result<(Target, bool)> {
+fn preset_target(app: &AppHandle, wanted: u8) -> Result<Target> {
     let context = mode_context(app);
     let hal = context.hal;
     let _gate = hal.begin_write()?;
     manual::ensure_available(hal, &app.state::<display::Controller>())?;
     fan_access(hal)?;
     let plan = selection::checkpoint(&context, wanted, None)?;
-    let software = fanctl::software::read(hal)?.is_some();
-    Ok((plan.target, software))
+    Ok(plan.target)
 }
 
 fn switch_preset(app: &AppHandle, wanted: u8) -> Result<Option<u8>> {
     let label = MODE_LABELS
         .get(usize::from(wanted))
         .context("未知的预设模式")?;
-    let (target, software) = admitted(|| preset_target(app, wanted))?;
-    if software
-        && !native::confirm(
-            "切换预设模式",
-            &format!("切换到「{label}」会停止当前的软件风扇曲线。是否继续？"),
-        )?
-    {
-        return Ok(None);
-    }
+    let target = admitted(|| preset_target(app, wanted))?;
     let apply = |approval| {
         admitted(|| {
             manual::apply(
@@ -250,7 +226,6 @@ fn switch_preset(app: &AppHandle, wanted: u8) -> Result<Option<u8>> {
 struct FanPreview {
     preset: u8,
     current: u8,
-    software: Option<Curves>,
 }
 
 fn fan_access(hal: &Hal) -> Result<()> {
@@ -267,7 +242,6 @@ fn fan_preview(hal: &Hal, target: u8) -> Result<FanPreview> {
     Ok(FanPreview {
         preset: hal.with_dchu(mode::current_mode)?,
         current: firmware.current_mode,
-        software: fanctl::software::read(hal)?,
     })
 }
 
@@ -288,14 +262,10 @@ fn switch_fan(
         let _gate = hal.begin_write()?;
         fan_preview(hal, target)
     })?;
-    if before.current == target && before.software.is_none() {
+    if before.current == target {
         return Ok(None);
     }
-    let detail = if before.software.is_some() {
-        "切换到「全速」会停止当前的软件风扇曲线。之后可在托盘选择「自动」。是否继续？"
-    } else {
-        "将风扇切换到「全速」。之后可在托盘选择「自动」。是否继续？"
-    };
+    let detail = "将风扇切换到「全速」。之后可在托盘选择「自动」。是否继续？";
     if !confirm("确认风扇全速", detail)? {
         return Ok(None);
     }

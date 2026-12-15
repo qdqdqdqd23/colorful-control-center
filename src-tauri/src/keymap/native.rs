@@ -39,7 +39,7 @@ impl Io for Native<'_> {
     }
     fn ensure_available(&self) -> Result<()> {
         if !std::path::Path::new(crate::hal::key_filter::DLL_PATH).is_file() {
-            bail!("未找到已核对的原厂HKFltrLib过滤库");
+            bail!("未找到原厂HKFltrLib过滤库；按键映射需要已安装的原厂过滤驱动包");
         }
         ensure_owner_absent()
     }

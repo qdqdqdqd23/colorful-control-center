@@ -51,12 +51,12 @@ export const GPU_TUNING_HELP: readonly ParameterDescription[] = [
   { name: "恢复初始", description: "把核心和显存偏移恢复成这次打开软件后、第一次修改之前的数值。显卡当前不允许调节，或偏移读数未知时，无法恢复。" },
 ];
 export const FAN_HELP: readonly ParameterDescription[] = [
-  { name: PERFORMANCE_OPTION_LABELS.turboFan, description: "提高风扇转速，加强散热。在支持即时生效的档位，开启或关闭此项会把风扇切到自动档。此设置不能与寂静模式、自定义固件曲线或软件曲线同时使用。" },
+  { name: PERFORMANCE_OPTION_LABELS.turboFan, description: "提高风扇转速，加强散热。在支持即时生效的档位，开启或关闭此项会把风扇切到自动档。此设置不能与寂静模式或自定义固件曲线同时使用。" },
   { name: PERFORMANCE_OPTION_LABELS.dtt, description: "由英特尔动态调校驱动自动调节功耗和散热。驱动就绪后，可在支持的预设里启用。" },
   { name: "娱乐档寂静偏好", description: "开启时切到寂静，关闭时切到自动。进入娱乐档时，默认风扇策略会应用此偏好。当前档位可在「风扇模式」中单独选择。" },
   { name: "温度阈值 · °C", description: "风扇曲线横轴是温度。不同机型支持的曲线不同，有的可设置两个温度点的风扇强度，有的可为十档温度分别设置目标转速。" },
   { name: "风扇强度与目标转速 · %", description: "风扇强度表示给风扇的控制比例，数值越高，风扇通常转得越快。目标转速按该风扇最高转速的百分比设定。实际转速可在风扇实况中查看。" },
-  { name: "加速偏移 · %", description: "0% 使用当前档位的原厂转速。调高偏移时，按新旧倍率计算每路风扇的目标。例如从 20% 调到 40%，目标比调节前高约 16.7%。运转中的风扇全部达标才保存，未达标会显示各路转速并恢复原设置。" },
+  { name: "加速偏移 · %", description: "0% 使用当前档位的原厂设置。应用后核对并保存偏移值；实际转速由当前档位和固件决定。" },
 ];
 export const MODE_HELP: readonly ParameterDescription[] = [
   { name: "预设模式与风扇、电源", description: "每个预设模式都会一起切换这台电脑保存的风扇和电源设置。具体会改动哪些设置，以预览里列出的内容为准。" },

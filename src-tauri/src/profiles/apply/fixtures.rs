@@ -19,7 +19,6 @@ use crate::{
     gpuctl::GpuController,
     hal::{
         Hal,
-        firmware::DirectControl,
         nvapi::{
             pstates::{DomainReading, ParsedPstates},
             transaction::PstatesIo,
@@ -69,7 +68,6 @@ pub struct State {
     pub ignored_fan_writes: usize,
     pub fail_curve_commands: usize,
     pub fail_rpm_write: bool,
-    direct_control: [DirectControl; 2],
     pub fan_count: u8,
     pub cpu_temperature: u8,
     pub gpu_khz: i32,
@@ -87,9 +85,6 @@ static SERIAL: Mutex<()> = Mutex::new(());
 
 fn device() -> Arc<Device> {
     ACTIVE.lock().unwrap().as_ref().unwrap().clone()
-}
-fn direct_control(_: &Dchu) -> anyhow::Result<[DirectControl; 2]> {
-    Ok(device().0.lock().unwrap().direct_control)
 }
 #[path = "fixtures_device.rs"]
 mod device_io;
@@ -248,7 +243,6 @@ impl Device {
             ignored_fan_writes: 0,
             fail_curve_commands: 0,
             fail_rpm_write: false,
-            direct_control: [DirectControl::Firmware; 2],
             fan_count: 2,
             cpu_temperature: 50,
             gpu_khz: 135_000,
@@ -277,8 +271,7 @@ impl Fixture {
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         let device = Device::initial();
         *ACTIVE.lock().unwrap() = Some(device.clone());
-        let mut hal = Hal::test_instance(io(), None).with_test_msr(device.clone());
-        hal.test_fan_control = Some(direct_control);
+        let mut hal = Hal::test_instance(io()).with_test_msr(device.clone());
         hal.system_power = device.clone();
         let gpu_environment = crate::gpu_power::test_fixture::EnvironmentFixture::new();
         gpu_environment.io.0.lock().unwrap().supported = false;
@@ -287,7 +280,6 @@ impl Fixture {
             gpu_environment.clone(),
         )));
         let keymap_dir = tempfile::tempdir().unwrap();
-        hal.applied_rpm_path = Some(keymap_dir.path().join(crate::fanctl::rpm::RECORD_NAME));
         let keymap = crate::keymap::Controller::new(keymap_dir.path().join("keymap-recovery.json"));
         let gpu_power = crate::gpu_power::Controller::with_environment(gpu_environment.clone());
         let microphone_io = microphone_fixture::Memory::new(device.clone());

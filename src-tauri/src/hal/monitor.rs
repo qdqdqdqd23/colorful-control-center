@@ -167,6 +167,7 @@ impl Hal {
         snapshot
     }
 
+    #[cfg(test)]
     pub fn snapshot(&self) -> HardwareSnapshot {
         let mut snapshot = new_snapshot();
         let dchu = self.with_dchu(|io| {

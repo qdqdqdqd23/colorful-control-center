@@ -2,6 +2,8 @@
 
 Status: implemented
 
+> 2026-12-15 历史范围说明：软件风扇、软件会话、独立风扇监护及相关字段已移除；现行契约见 implemented/architecture/2026-12-15-fan-single-source-refactor.md。
+
 ## 问题
 
 托盘可以唤起主窗口、预览性能档案和退出。隐藏主窗口后缺少预设切换、风扇控制和当前状态。

@@ -2,11 +2,11 @@
 
 Colorful Control Center 面向 Windows x64 上的七彩虹游戏本。开发基准机为将星 X15 AT 23。软件根据机型、固件和驱动开放设备能力。
 
-## 安装 3.0.3
+## 安装 3.0.4
 
-1. 从 [GitHub 最新版本](https://github.com/y4Nkk/colorful-control-center/releases/latest) 下载 `ColorfulControlCenter_3.0.3_x64-setup.exe` 和 `SHA256SUMS.txt`。
-2. 在 PowerShell 运行 `Get-FileHash -Algorithm SHA256 -LiteralPath .\ColorfulControlCenter_3.0.3_x64-setup.exe`。核对输出与该文件在校验清单中的摘要。
-3. 运行安装向导。向导需要 .NET Framework 4.8.1，并可联网准备 WebView2。安装完成后打开「概览」，确认实际可用的读数。
+1. 从 [GitHub 最新版本](https://github.com/y4Nkk/colorful-control-center/releases/latest) 下载 `ColorfulControlCenter_3.0.4_x64-setup.exe` 和 `SHA256SUMS.txt`。
+2. 在 PowerShell 运行 `Get-FileHash -Algorithm SHA256 -LiteralPath .\ColorfulControlCenter_3.0.4_x64-setup.exe`。核对输出与该文件在校验清单中的摘要。
+3. 运行安装向导。向导需要 .NET Framework 4.8.1，并可联网准备 WebView2；未安装 PawnIO 时会请求管理员授权并部署官方驱动，部分情况需重启后生效。安装完成后打开「概览」，确认实际可用的读数。
 
 [查看安装向导](screenshots/installer.png)
 
@@ -26,7 +26,7 @@ Colorful Control Center 面向 Windows x64 上的七彩虹游戏本。开发基�
 
 ## 常见问题
 
-- **某项设置缺失、禁用或显示未知**。查看卡片提示，检查机型与驱动。原厂能力需要对应的 InsydeDCHU 组件，部分实时 CPU 操作需要 PawnIO。
+- **某项设置缺失、禁用或显示未知**。查看卡片提示，检查机型与驱动。原厂能力需要系统已安装 `CCDCHUService` 驱动包（可由 Windows Update 提供），安装向导会在缺失时部署 PawnIO；按键映射还需要原厂过滤驱动包。
 - **原厂工具与控制台同时运行**。在「设置 → 运行与诊断」核对原厂软件处理方式。结束当前调节或恢复原值后，再切换到另一个工具。
 - **应用档案后看到显示确认**。先确认屏幕正常，再保留并继续应用档案。超时会尝试恢复本次显示前态。
 - **报告问题**。提供应用版本、机型、Windows 版本、驱动信息、复现步骤和可公开的日志或截图。[提交问题](https://github.com/y4Nkk/colorful-control-center/issues/new/choose)

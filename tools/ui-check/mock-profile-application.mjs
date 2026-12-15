@@ -1,5 +1,5 @@
 import { validateProfileFanOffset } from "./mock-profile-capture.mjs";
-import { fanProfile } from "./mock-performance.mjs";
+import { applyFanTargets, fanProfile } from "./mock-performance.mjs";
 import { appliesPerformanceOptions } from "./mock-mode-state.mjs";
 
 export function previewProfileDisplay(data, settings) {
@@ -14,13 +14,13 @@ export function previewProfileDisplay(data, settings) {
   }) };
 }
 export function previewProfileFanOffset(data, settings, mode) {
+  if (settings.fanRpmCurves) applyFanTargets(data, { kind: "rpmTable", curves: settings.fanRpmCurves }, true);
   validateProfileFanOffset(settings);
   if (settings.fanOffsetPct == null) return null;
   const fan = fanProfile(data);
   if (data.fan.blockedReason || data.fan.offsetBlockedReason || fan.offsetPct == null) {
     throw new Error(data.fan.blockedReason ?? data.fan.offsetBlockedReason ?? "此机型不支持风扇加速偏移");
   }
-  if (fan.software && !mode && settings.fanMode == null) throw new Error("软件接管期间无法单独应用风扇加速偏移");
   const changesTurbo = !mode && settings.performanceOptions?.turboFan != null
     && appliesPerformanceOptions(data, data.performanceOptions.currentMode)
     && settings.performanceOptions.turboFan !== data.performanceOptions.current.turboFan;
@@ -31,7 +31,7 @@ export function previewProfileFanOffset(data, settings, mode) {
     throw new Error("档案生效的风扇策略不支持加速偏移，仅自动或寂静模式可调");
   }
   return { firmwareMode: fan.currentMode, selectedMode: fan.selectedMode, raw: Math.round(fan.offsetPct * 255 / 100),
-    pct: fan.offsetPct, slot: fan.offsetSlot, needsSave: Boolean(fan.offsetNeedsSave), softwareRunning: Boolean(fan.software),
+    pct: fan.offsetPct, slot: fan.offsetSlot, needsSave: Boolean(fan.offsetNeedsSave),
     targetSlot: fan.offsetSlot == null ? null : settings.oemPowerMode ?? fan.offsetSlot, targetMode };
 }
 

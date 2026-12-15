@@ -18,8 +18,6 @@ pub struct OpResult {
 pub(crate) struct FanOffsetRequest {
     expected: fanctl::OffsetSource,
     pct: u32,
-    #[serde(deserialize_with = "Option::deserialize")]
-    mode_change: Option<fanctl::custom::ModeRequest>,
 }
 
 async fn with_fan_lock<T: Send + 'static>(
@@ -86,25 +84,21 @@ pub(crate) async fn set_fan_mode(
 pub(crate) async fn set_fan_offset(
     app: AppHandle,
     request: FanOffsetRequest,
-) -> Result<fanctl::OffsetResult, String> {
+) -> Result<OpResult, String> {
     with_fan_lock(app, move |hal, _| {
         let pct = request.pct;
-        let result = fanctl::set_manual_offset(
-            hal,
-            request.expected,
-            pct,
-            request.mode_change.as_ref(),
-            crate::shutdown::closing,
-        )
-        .map_err(|e| format!("调整加速偏移失败，{e:#}"));
-        match &result {
-            Ok(
-                fanctl::OffsetResult::Applied { message }
-                | fanctl::OffsetResult::Unreached { message, .. },
-            ) => log::info!("[fan] 请求偏移 {pct}%：{message}"),
-            Err(message) => log::warn!("[fan] {message}"),
+        match fanctl::set_manual_offset(hal, request.expected, pct) {
+            Ok(()) => {
+                let message = format!("已保存风扇偏移 {pct}%");
+                log::info!("[fan] {message}");
+                Ok(OpResult { ok: true, message })
+            }
+            Err(error) => {
+                let message = format!("调整加速偏移失败，{error:#}");
+                log::warn!("[fan] {message}");
+                Err(message)
+            }
         }
-        result
     })
     .await?
 }
@@ -132,29 +126,25 @@ mod tests {
     }
 
     #[test]
-    fn fan_offset_requires_a_target_and_rejects_obsolete_switch_permission() {
+    fn fan_offset_requires_only_the_reviewed_source_and_target() {
         let expected = json!({ "mode": 8, "slot": 2, "offsetPct": 30 });
         let request = serde_json::from_value::<FanOffsetRequest>(
-            json!({ "expected": expected, "pct": 50, "modeChange": null }),
+            json!({ "expected": expected, "pct": 50 }),
         )
         .unwrap();
         assert_eq!(
             (request.expected.mode, request.expected.slot, request.pct),
             (8, Some(2), 50)
         );
-        let change = json!({ "mode": 0, "expectedRevision": "seen", "customRevision": null });
-        let request = serde_json::from_value::<FanOffsetRequest>(
-            json!({ "expected": expected, "pct": 50, "modeChange": change }),
-        )
-        .unwrap();
-        assert_eq!(request.mode_change.unwrap().mode, 0);
         assert!(
-            serde_json::from_value::<FanOffsetRequest>(json!({ "expected": expected, "pct": 50 }))
+            serde_json::from_value::<FanOffsetRequest>(
+                json!({ "expected": expected, "pct": 50, "modeChange": null }),
+            )
                 .is_err()
         );
         assert!(
             serde_json::from_value::<FanOffsetRequest>(
-                json!({ "expected": expected, "pct": 50, "modeChange": null, "allowModeChange": true }),
+                json!({ "expected": expected, "pct": 50, "allowModeChange": true }),
             )
             .is_err()
         );

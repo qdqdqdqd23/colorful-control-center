@@ -34,7 +34,7 @@ unsafe extern "system" fn exchange(
 fn native_adapter_emits_exact_injected_packet_without_real_system_action_or_power_access() {
     REQUESTS.with_borrow_mut(Vec::clear);
     let dchu = Dchu::test_io(packet, read, send, write).with_test_exchange(exchange);
-    let hal = Hal::test_instance(dchu, None);
+    let hal = Hal::test_instance(dchu);
     let native = Native(&hal);
     native.signal(1).unwrap();
     native.signal(2).unwrap();

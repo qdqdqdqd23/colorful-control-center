@@ -165,7 +165,10 @@ test("各路实测转速共用环形刻度，自定义档从编辑入口应用�
     const fan = window.__uiFixture.fan;
     window.__uiFixture.fanKind = "rpmTable";
     fan.rpmFans = ["cpu", "gpu1", "gpu2", "sys"].map(id => ({ id, maximumRpm: 6000,
-      points: Array.from({ length: 10 }, (_, index) => ({ tempC: 30 + 7 * index, rpmPct: 28 + 8 * index })) }));
+      points: Array.from({ length: 10 }, (_, index) => {
+        const rpm = index === 9 ? 6000 : 60 * (28 + 8 * index);
+        return { tempC: 30 + 7 * index, rpm, downTempC: index ? 24 + 7 * index : 0, downRpm: rpm };
+      }) }));
   });
   await openWorkspace(page, "性能与散热");
   const panel = page.getByRole("region", { name: "散热控制", exact: true });
@@ -240,11 +243,11 @@ test("各路实测转速共用环形刻度，自定义档从编辑入口应用�
   await expect(dialog).toBeHidden();
   await expect(gauges).toBeVisible();
   await expect(auto).toBeChecked();
-  const actualRpm = () => page.evaluate(() => window.__uiFixture.fan.rpmFans.find(fan => fan.id === "gpu2").points[0].rpmPct);
-  expect(await actualRpm()).toBe(28);
+  const actualRpm = () => page.evaluate(() => window.__uiFixture.fan.rpmFans.find(fan => fan.id === "gpu2").points[0].rpm);
+  expect(await actualRpm()).toBe(1680);
   await custom.click();
   await expect(custom).toBeChecked();
-  await expect.poll(actualRpm).toBe(33);
+  await expect.poll(actualRpm).toBe(1980);
   const calls = await page.evaluate(() => window.__uiFixture.calls.filter(call => /^(save_custom_fan_curves|set_fan_mode)$/.test(call.command)));
   expect(calls.map(call => call.command)).toEqual(["save_custom_fan_curves", "set_fan_mode"]);
   expect(calls[1].args.request).toEqual({ mode: 6, expectedRevision: expect.any(String), customRevision: expect.any(String) });

@@ -1,5 +1,5 @@
 use super::{ProfileGroup, ProfileMeta, authorization, migration, profile_path};
-use anyhow::{Context, Result, bail};
+use anyhow::{Context, Result};
 use std::{
     collections::HashMap,
     fs, mem,
@@ -8,6 +8,12 @@ use std::{
 
 const MAX_CACHED_PROFILES: usize = 256;
 const MAX_CACHED_BYTES: usize = 4 * 1024 * 1024;
+
+#[derive(serde::Serialize)]
+pub(crate) struct ProfileCatalog {
+    pub(crate) profiles: Vec<ProfileMeta>,
+    rejected: Vec<String>,
+}
 
 struct CachedProfile {
     bytes: Vec<u8>,
@@ -24,12 +30,14 @@ impl Listing {
         self.profiles.remove(path);
     }
 
-    pub(super) fn read(&mut self, dir: &Path) -> Result<Vec<ProfileMeta>> {
+    pub(super) fn read(&mut self, dir: &Path) -> Result<ProfileCatalog> {
         let mut previous = mem::take(&mut self.profiles);
         let mut files = Vec::new();
+        let mut rejected = Vec::new();
         let mut cached_bytes = 0;
         for entry in fs::read_dir(dir)? {
-            let path = entry?.path();
+            let entry = entry?;
+            let path = entry.path();
             if path.extension().and_then(|extension| extension.to_str()) != Some("json") {
                 continue;
             }
@@ -42,6 +50,9 @@ impl Listing {
                     bytes,
                 },
             };
+            if profile.meta.is_none() {
+                rejected.push(entry.file_name().to_string_lossy().into_owned());
+            }
             let size = profile.bytes.capacity();
             if self.profiles.len() < MAX_CACHED_PROFILES && size <= MAX_CACHED_BYTES - cached_bytes
             {
@@ -53,19 +64,26 @@ impl Listing {
             }
         }
         files.sort_by(|a, b| a.name.cmp(&b.name));
-        Ok(files)
+        rejected.sort();
+        Ok(ProfileCatalog { profiles: files, rejected })
     }
 }
 
 fn read_metadata(dir: &Path, path: &Path, bytes: &[u8]) -> Result<Option<ProfileMeta>> {
-    let source = migration::decode(bytes).with_context(|| format!("档案 {} 损坏", path.display()))?;
+    serde_json::from_slice::<serde::de::IgnoredAny>(bytes)
+        .with_context(|| format!("档案 {} 损坏", path.display()))?;
+    let source = match migration::decode(bytes) {
+        Err(error) => {
+            log::warn!("[profiles] 拒绝不符合当前格式的档案 {}：{error:#}", path.display());
+            return Ok(None);
+        }
+        Ok(source) => source,
+    };
     if profile_path(dir, &source.file.name)? != path {
-        bail!("档案名与文件名不一致");
-    }
-    source.report_legacy_targets();
-    if source.dust_only() {
+        log::warn!("[profiles] 拒绝档案名与文件名不一致的档案 {}", path.display());
         return Ok(None);
     }
+    source.report_legacy_targets();
     let legacy_binding_digest = source.legacy_binding_digest().map(str::to_owned);
     let file = source.file;
     let revision = authorization::digest(&file)?;

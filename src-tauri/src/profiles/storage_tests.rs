@@ -10,17 +10,7 @@ fn settings(mode: u8) -> ProfileSettings {
     }
 }
 
-const LEGACY_PLAN: &str = r#"{"weekdays":65,"hour":23,"onResume":true}"#;
 const LEGACY_LIGHT_BAR: &str = r#"{"enabled":false,"color":{"r":12,"g":34,"b":56}}"#;
-
-fn legacy_json(file: &ProfileFile, schedule: &str) -> String {
-    // 旧摘要按序列化字段顺序计算，除尘计划当时紧随独立灯条。
-    serde_json::to_string(file).unwrap().replacen(
-        "\"lightBar\":null,",
-        &format!("\"lightBar\":null,\"dustSchedule\":{schedule},"),
-        1,
-    )
-}
 
 fn old_binding(file: &ProfileFile, compact: &str) -> authorization::Binding {
     authorization::Binding {
@@ -101,25 +91,15 @@ fn ordinary_light_bar_migration_preserves_current_values_and_uses_current_revisi
 }
 
 #[test]
-fn ordinary_light_bar_legacy_binding_requires_all_retired_targets_to_be_empty() {
+fn ordinary_light_bar_legacy_binding_requires_an_empty_retired_target() {
     let root = tempfile::tempdir().unwrap();
     let dir = root.path();
     let mut file = lighting_file();
     file.settings.light_bar = None;
     let path = profile_path(dir, &file.name).unwrap();
     let current_binding = authorization::Binding::reviewed(&file, None).unwrap();
-    for (dust, bar, eligible) in [
-        (None, "null", true),
-        (Some("null"), "null", true),
-        (Some(LEGACY_PLAN), "null", false),
-        (None, LEGACY_LIGHT_BAR, false),
-        (Some("null"), LEGACY_LIGHT_BAR, false),
-        (Some(LEGACY_PLAN), LEGACY_LIGHT_BAR, false),
-    ] {
-        let current = dust.map_or_else(
-            || serde_json::to_string(&file).unwrap(),
-            |dust| legacy_json(&file, dust),
-        );
+    for (bar, eligible) in [("null", true), (LEGACY_LIGHT_BAR, false)] {
+        let current = serde_json::to_string(&file).unwrap();
         let source = with_legacy_light_bar(&current, bar);
         let old = old_binding(&file, &source);
         fs::write(&path, &source).unwrap();
@@ -178,202 +158,52 @@ fn ordinary_light_bar_migration_rejects_invalid_shapes_unknowns_and_duplicates()
 }
 
 #[test]
-fn legacy_mixed_files_and_imports_keep_current_settings_and_canonical_revision() {
+fn obsolete_fan_fields_never_authorize_or_overwrite_an_existing_file() {
     let root = tempfile::tempdir().unwrap();
     let dir = root.path();
     let file = test_file("旧档案", settings(0));
-    let source = legacy_json(&file, LEGACY_PLAN);
     let path = dir.join("旧档案.json");
-    fs::write(&path, &source).unwrap();
-
-    let first = list_in(dir).unwrap().remove(0);
-    assert_eq!(first.groups, [ProfileGroup::Performance]);
-    assert_eq!(first.revision, authorization::digest(&file).unwrap());
-    assert!(
-        serde_json::to_value(&first)
-            .unwrap()
-            .get("legacyBindingDigest")
-            .is_none()
-    );
-    assert!(load_from(dir, &file.name).unwrap() == file);
-    assert!(import(&source).unwrap() == file);
-    assert!(serde_json::from_str::<ProfileFile>(&source).is_err());
-    assert_eq!(list_in(dir).unwrap()[0].revision, first.revision);
-    assert_eq!(fs::read_to_string(&path).unwrap(), source);
-
-    let null_plan = legacy_json(&file, "null");
-    assert!(import(&null_plan).unwrap() == file);
-    fs::write(&path, &null_plan).unwrap();
-    assert_eq!(list_in(dir).unwrap()[0].revision, first.revision);
-    save_in(dir, settings(1), &file.name, Some(&first.revision)).unwrap();
-    assert!(!fs::read_to_string(&path).unwrap().contains("dustSchedule"));
-    assert!(
-        serde_json::to_value(&list_in(dir).unwrap()[0])
-            .unwrap()
-            .get("legacyBindingDigest")
-            .is_none()
-    );
-    assert_eq!(
-        load_from(dir, &file.name).unwrap().settings.fan_mode,
-        Some(1)
-    );
-    assert!(check_revision(&path, &file.name, Some(&first.revision)).is_err());
-}
-
-#[test]
-fn legacy_null_schedule_keeps_prior_authorization_for_original_pretty_and_compact_files() {
-    let root = tempfile::tempdir().unwrap();
-    let dir = root.path();
-    let file = test_file(
-        "夜间 办公",
-        ProfileSettings {
-            display: Some(crate::display::profile::Target {
-                displays: vec![crate::display::Mode {
-                    device: r"\\.\DISPLAY1".into(),
-                    identity: "MONITOR\\display".into(),
-                    name: "外接 \"Wide\"\t屏幕".into(),
-                    width: 1920,
-                    height: 1080,
-                    bits: 32,
-                    orientation: 0,
-                    x: 0,
-                    y: 0,
-                    flags: 0,
-                    frequency: 60,
-                }],
-            }),
-            ..settings(0)
-        },
-    );
-    let path = dir.join("夜间 办公.json");
-    let compact = legacy_json(&file, "null");
-    let pretty = serde_json::to_string_pretty(&file).unwrap().replacen(
-        "\"lightBar\": null,",
-        "\"lightBar\": null,\n    \"dustSchedule\": null,",
-        1,
-    );
-    let old = old_binding(&file, &compact);
     let reviewed = authorization::Binding::reviewed(&file, None).unwrap();
-    assert_ne!(old.digest, reviewed.digest);
-    for content in [pretty, compact] {
+    save_in(dir, settings(0), "现有档案", None).unwrap();
+    for (key, value) in [
+        ("dustSchedule", serde_json::Value::Null),
+        ("dustSchedule", serde_json::json!({"weekdays":65,"hour":23,"onResume":true})),
+        ("fanSoftwareCurves", serde_json::Value::Null),
+        ("fanSoftwareCurves", serde_json::json!({})),
+        ("fanRpmCurves", serde_json::json!({"cpu":[{"tempC":35,"rpmPct":30}]})),
+    ] {
+        let mut source = serde_json::to_value(&file).unwrap();
+        source["settings"][key] = value;
+        let content = source.to_string();
         fs::write(&path, &content).unwrap();
-        assert!(old.load(dir).unwrap() == file);
-        assert!(reviewed.load(dir).unwrap() == file);
-        let meta = list_in(dir).unwrap().remove(0);
-        assert_eq!(meta.revision, reviewed.digest);
-        assert_eq!(
-            serde_json::to_value(&meta).unwrap()["legacyBindingDigest"].as_str(),
-            Some(old.digest.as_str())
-        );
-        assert!(check_revision(&path, &file.name, Some(&meta.revision)).is_ok());
-        assert!(check_revision(&path, &file.name, Some(&old.digest)).is_err());
+        assert!(import(&content).is_err());
+        assert!(load_from(dir, &file.name).is_err());
+        assert!(reviewed.load(dir).is_err());
+        let old = old_binding(&file, &content);
+        assert!(old.load(dir).is_err());
+        for expected in [None, Some(old.digest.as_str())] {
+            let error = save_in(dir, settings(1), &file.name, expected).unwrap_err();
+            assert!(error.to_string().contains("请使用其他名称"));
+        }
+        let list = list_in(dir).unwrap();
+        assert_eq!(list.len(), 1);
+        assert_eq!(list[0].name, "现有档案");
         assert_eq!(fs::read_to_string(&path).unwrap(), content);
     }
 }
 
 #[test]
-fn legacy_background_binding_only_matches_the_original_empty_schedule_payload() {
-    let root = tempfile::tempdir().unwrap();
-    let dir = root.path();
-    let file = test_file("Quiet Night", settings(0));
-    let path = dir.join("Quiet Night.json");
-    let compact = legacy_json(&file, "null");
-    let old = old_binding(&file, &compact);
-    let reviewed = authorization::Binding::reviewed(&file, None).unwrap();
-    let escaped = compact.replacen(r#""Quiet Night""#, r#""\u0051uiet Night""#, 1);
-    assert_ne!(compact, escaped);
-    assert!(import(&escaped).unwrap() == file);
-
-    let mut changed = file.clone();
-    changed.settings.fan_mode = Some(1);
-    for (bytes, old_format) in [
-        (legacy_json(&changed, "null"), true),
-        (escaped, true),
-        (serde_json::to_string(&file).unwrap(), false),
-    ] {
-        fs::write(&path, &bytes).unwrap();
-        let updated = list_in(dir).unwrap().remove(0);
-        assert_eq!(
-            updated.legacy_binding_digest,
-            old_format.then(|| old_binding(&file, &bytes).digest)
-        );
-        assert_ne!(
-            updated.legacy_binding_digest.as_deref(),
-            Some(old.digest.as_str())
-        );
-        assert!(
-            old.load(dir)
-                .err()
-                .unwrap()
-                .to_string()
-                .contains("重新预览并确认后台规则")
-        );
-    }
-    assert!(reviewed.load(dir).unwrap() == file);
-
-    let with_plan = legacy_json(&file, LEGACY_PLAN);
-    fs::write(&path, &with_plan).unwrap();
-    let old_plan = old_binding(&file, &with_plan);
-    assert!(
-        old_plan
-            .load(dir)
-            .err()
-            .unwrap()
-            .to_string()
-            .contains("重新预览并确认后台规则")
-    );
-    assert!(reviewed.load(dir).unwrap() == file);
-    assert_eq!(fs::read_to_string(&path).unwrap(), with_plan);
-}
-
-#[test]
-fn retired_only_files_are_preserved_but_cannot_hide_usable_profiles_or_execute() {
-    let root = tempfile::tempdir().unwrap();
-    let dir = root.path();
-    let old = test_file("纯除尘", ProfileSettings::default());
-    let path = dir.join("纯除尘.json");
-    let source = legacy_json(&old, LEGACY_PLAN);
-    fs::write(&path, &source).unwrap();
-    save_in(dir, settings(0), "现有档案", None).unwrap();
-    for _ in 0..2 {
-        let list = list_in(dir).unwrap();
-        assert_eq!(list.len(), 1);
-        assert_eq!(list[0].name, "现有档案");
-    }
-    for error in [load_from(dir, &old.name).err(), import(&source).err()] {
-        assert!(
-            error
-                .unwrap()
-                .to_string()
-                .contains("仅包含已移除的除尘计划")
-        );
-    }
-    let obsolete = old_binding(&old, &source);
-    for expected in [None, Some(obsolete.digest.as_str())] {
-        let error = save_in(dir, settings(1), &old.name, expected).unwrap_err();
-        assert!(error.to_string().contains("请使用其他名称"));
-    }
-    assert_eq!(fs::read_to_string(&path).unwrap(), source);
-}
-
-#[test]
-fn legacy_file_import_keeps_strict_shape_and_duplicate_key_checks() {
+fn file_import_rejects_unknowns_and_duplicate_keys() {
     for settings in [
-        r#"{"fanMode":0,"dustSchedule":{"weekdays":128,"hour":23,"onResume":true}}"#,
-        r#"{"fanMode":0,"dustSchedule":{"weekdays":1,"hour":24,"onResume":false}}"#,
-        r#"{"fanMode":0,"dustSchedule":{"weekdays":1,"hour":1,"onResume":false,"extra":0}}"#,
-        r#"{"fanMode":0,"dustSchedule":{"weekdays":1,"hour":1,"onResume":0}}"#,
-        r#"{"fanMode":0,"dustSchedule":{"weekdays":1,"hour":1,"hour":2,"onResume":false}}"#,
-        r#"{"fanMode":0,"dustSchedule":null,"dustSchedule":null}"#,
-        r#"{"fanMode":0,"fanMode":1,"dustSchedule":null}"#,
-        r#"{"fanMode":0,"dustSchedule":null,"unknown":true}"#,
-        r#"{"keyboard":{"fnLocked":false,"fnLocked":true},"dustSchedule":null}"#,
+        r#"{"fanMode":0,"fanMode":1}"#,
+        r#"{"fanMode":0,"unknown":true}"#,
+        r#"{"keyboard":{"fnLocked":false,"fnLocked":true}}"#,
         r#"{"dustSchedule":null}"#,
     ] {
         let raw = format!(r#"{{"version":1,"name":"Test","savedAtMs":0,"settings":{settings}}}"#);
         assert!(import(&raw).is_err(), "{raw}");
     }
-    assert!(import(r#"{"version":1,"name":"Test","name":"Other","savedAtMs":0,"settings":{"fanMode":0,"dustSchedule":null}}"#).is_err());
+    assert!(import(r#"{"version":1,"name":"Test","name":"Other","savedAtMs":0,"settings":{"fanMode":0}}"#).is_err());
 }
 
 #[test]

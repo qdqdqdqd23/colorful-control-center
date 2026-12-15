@@ -105,13 +105,27 @@ test("覆盖提示关联规则并允许在电源页重新确认同一个档案",
   await expect(rules.getByRole("button", { name: "授权启动应用档案", exact: true })).toBeEnabled();
 });
 
-test("旧档案导入预览和保存只包含现有设置，删除须确认所见版本", async ({ page }) => {
+test("无效风扇档案不阻断其他档案，导入旧字段不产生写入", async ({ page }) => {
+  await page.evaluate(() => { window.__uiFixture.rejectedProfiles = ["旧风扇.json"]; });
+  await openProfiles(page);
+  const list = page.getByRole("region", { name: "档案列表", exact: true });
+  await expect(list).toContainText("档案格式不受支持，已保留原文件，请换名重新保存：旧风扇.json");
+  await expect(list.getByRole("button", { name: "重新读取档案", exact: true })).toHaveCount(0);
+  await expect(personalPreview(page).getByRole("heading", { name: "隔离档案", exact: true })).toBeVisible();
+  for (const key of ["dustSchedule", "fanSoftwareCurves"]) {
+    const file = { version: 1, name: "旧风扇", savedAtMs: 1, settings: { fanMode: 0, [key]: null } };
+    await fileInput(page).setInputFiles({ name: "invalid.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(file)) });
+    await expect(page.getByText(/档案文件无效或没有设置/).first()).toBeVisible();
+  }
+  expect(await mutations(page)).toEqual([]);
+});
+
+test("灯光档案导入预览和保存只包含现有设置，删除须确认所见版本", async ({ page }) => {
   await page.evaluate(() => { window.__uiFixture.profile = null; });
   await openProfiles(page);
   const remaining = { idleTimer: { enabled: true, seconds: 45 }, logo: null, bootOverride: false, topCover: null };
   const file = { version: 1, name: "测试导入", savedAtMs: 1, settings: { pl1W: 50,
-    lightingOptions: { keyboardType: 6, values: { ...remaining, lightBar: { enabled: true, color: { r: 4, g: 8, b: 12 } } } },
-    dustSchedule: { weekdays: 65, hour: 23, onResume: true } } };
+    lightingOptions: { keyboardType: 6, values: { ...remaining, lightBar: { enabled: true, color: { r: 4, g: 8, b: 12 } } } } } };
   const input = { name: "fixture.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(file)) };
   await fileInput(page).setInputFiles(input);
   const preview = personalPreview(page);

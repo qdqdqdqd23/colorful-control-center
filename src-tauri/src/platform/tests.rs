@@ -336,7 +336,7 @@ fn calibration_interlock_rejects_pd_apply_and_restore_before_any_native_transpor
     let root = tempfile::tempdir().unwrap();
     let path = root.path().join("calibration.json");
     std::fs::write(&path, b"{broken").unwrap();
-    let mut hal = Hal::test_instance(Dchu::test_io(buffer, settings, send, save), None);
+    let mut hal = Hal::test_instance(Dchu::test_io(buffer, settings, send, save));
     hal.bind_calibration_record(path);
     let controller = Controller::default();
     assert!(

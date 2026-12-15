@@ -35,7 +35,7 @@ unsafe extern "system" fn integer(command: i32, output: *mut i32) -> i32 {
     value
 }
 fn white_hal() -> crate::hal::Hal {
-    crate::hal::Hal::test_instance(fixtures::io().with_test_integer(integer), None)
+    crate::hal::Hal::test_instance(fixtures::io().with_test_integer(integer))
 }
 
 #[test]

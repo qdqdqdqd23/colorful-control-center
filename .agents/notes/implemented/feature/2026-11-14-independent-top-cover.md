@@ -2,6 +2,8 @@
 
 Status: implemented
 
+> 2026-12-15 历史范围说明：软件风扇、软件会话、独立风扇监护及相关字段已移除；现行契约见 implemented/architecture/2026-12-15-fan-single-source-refactor.md。
+
 ## 问题
 
 多区Zone6（page7 byte23 bit5）不等于独立Logo_ACover（bit6）。真实Pi反编译的FnKey.KBModule.Init在键盘初始化后调用logo_topCover.init，实际FnKey.Logo_TopCover先发送亮度，再发送F0/F1/F2颜色。CC40同名类只在保留代码中出现，其额外F6调用不能当作真实FnKey执行依据；Support_BIT.SupportLogoColor是默认常量，不冒充WMI122 bit18。

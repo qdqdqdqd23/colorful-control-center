@@ -35,7 +35,6 @@ mod startup;
 mod storage;
 mod touchpad;
 mod tray;
-mod watchdog;
 mod webview_cache;
 mod worker_entry;
 
@@ -156,40 +155,7 @@ fn start_workers(app: &tauri::AppHandle) {
     });
     start_hardware_workers(app);
 }
-fn start_software_fan_workers(app: &tauri::AppHandle) {
-    if !app
-        .try_state::<Hal>()
-        .is_some_and(|hal| hal.software_fan_supported())
-    {
-        return;
-    }
-    let fan_handle = app.clone();
-    std::thread::spawn(move || {
-        while let Some(operation) = shutdown::enter() {
-            if let Some(hal) = fan_handle.try_state::<Hal>() {
-                if let Err(error) = fanctl::software::tick(&hal) {
-                    log::error!("[software-fan] {error:#}");
-                }
-            }
-            drop(operation);
-            std::thread::sleep(std::time::Duration::from_millis(500));
-        }
-    });
-    let guard_handle = app.clone();
-    std::thread::spawn(move || {
-        loop {
-            if let Some(hal) = guard_handle.try_state::<Hal>() {
-                if let Err(error) = hal.supervise_fan_guard() {
-                    log::error!("[watchdog] {error:#}");
-                }
-            }
-            std::thread::sleep(std::time::Duration::from_millis(500));
-        }
-    });
-}
-
 fn start_hardware_workers(app: &tauri::AppHandle) {
-    start_software_fan_workers(app);
     let display_handle = app.clone();
     let battery_handle = app.clone();
     std::thread::spawn(move || {

@@ -36,6 +36,7 @@ impl DisplayCache {
     }
 }
 
+#[cfg(test)]
 pub(super) fn read(io: &Dchu, warnings: &mut Vec<String>) -> Option<OemMemoryReading> {
     reading(reported_clock(io), reference_clock(io), warnings)
 }

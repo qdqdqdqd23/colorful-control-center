@@ -239,13 +239,6 @@ impl Plan {
         progress: &mut Progress,
     ) -> Result<()> {
         permit()?;
-        progress.wrote = self
-            .before
-            .fan
-            .as_ref()
-            .and_then(fanctl::FanCheckpoint::software_curves)
-            .is_some();
-        fanctl::software::stop_safely(hal)?;
         let automatic_handoff = if self.target.turbo {
             permit()?;
             fanctl::handoff_for_turbo(hal, &mut progress.wrote)?
@@ -295,7 +288,7 @@ fn configured(
     options: Option<&boost::Values>,
     entry: Entry,
 ) -> Result<(CoreSnapshot, Target, [u8; 2], Option<energy::State>)> {
-    let (core, mut target, preferences, energy) = hal.with_dchu(|io| {
+    hal.with_dchu(|io| {
         let core = capture(io, entry.remembers_ac())?;
         let energy = energy::read(io, hal.reviewed_dsdt)?;
         let preferences = boost::profile_preferences(io, core.preferences, options)?;
@@ -303,9 +296,7 @@ fn configured(
             policy::target_for(io, wanted, entry.activates_plan(), energy, preferences)?;
         target.ac_mode = entry.remembers_ac().then_some(wanted);
         Ok((core, target, preferences, Some(energy)))
-    })?;
-    target.fan = target.fan.bind_rpm(hal, wanted)?;
-    Ok((core, target, preferences, energy))
+    })
 }
 
 pub(super) fn restore_snapshot(hal: &Hal, before: &Snapshot) -> Result<()> {

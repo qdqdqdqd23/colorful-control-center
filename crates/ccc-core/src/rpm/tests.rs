@@ -1,15 +1,49 @@
 use super::*;
 
-fn curve() -> [RpmPoint; LEVELS] {
-    std::array::from_fn(|index| RpmPoint {
-        temp_c: [35, 40, 45, 50, 60, 65, 70, 80, 90, 100][index],
-        rpm_pct: [20, 30, 40, 45, 50, 60, 70, 80, 90, 100][index],
-    })
+fn curve() -> RpmCurve {
+    let temperatures = [35, 40, 45, 50, 60, 65, 70, 80, 90, 100];
+    RpmCurve {
+        maximum_rpm: 5000,
+        points: std::array::from_fn(|index| {
+            let rpm = [1000, 1500, 2000, 2250, 2500, 3000, 3500, 4000, 4500, 5000][index];
+            RpmPoint {
+                temp_c: temperatures[index],
+                down_temp_c: if index == 0 { 0 } else { temperatures[index - 1] + 1 },
+                rpm,
+                down_rpm: rpm,
+            }
+        }),
+    }
 }
 
 fn table(maximum: u16) -> Table {
     let mut table = [0x5a; TABLE_SIZE];
     table[10..12].copy_from_slice(&maximum.to_be_bytes());
+    table
+}
+
+fn raw_oem_table(maximum: u16, rpms: [u16; LEVELS]) -> Table {
+    let temperatures = [35, 40, 45, 50, 60, 65, 70, 80, 90, 100];
+    let rows: [(u8, u16, u8, u16); LEVELS] = std::array::from_fn(|index| {
+        (
+            temperatures[index],
+            rpms[index],
+            if index == 0 {
+                0
+            } else {
+                temperatures[index - 1] + 1
+            },
+            rpms[index],
+        )
+    });
+    let mut table = [0x5a; TABLE_SIZE];
+    table[10..12].copy_from_slice(&maximum.to_be_bytes());
+    for (index, &(temp_c, rpm, down_temp_c, down_rpm)) in rows.iter().enumerate() {
+        table[32 + index] = temp_c;
+        table[22 + index] = down_temp_c;
+        table[62 + index * 2..64 + index * 2].copy_from_slice(&rpm.to_be_bytes());
+        table[42 + index * 2..44 + index * 2].copy_from_slice(&down_rpm.to_be_bytes());
+    }
     table
 }
 
@@ -47,33 +81,42 @@ fn encodes_fixed_oem_bytes_and_preserves_thermal_and_ramp_fields() {
 }
 
 #[test]
-fn uses_each_fans_maximum_and_rounds_midpoints_like_dotnet() {
-    let cpu = encode_curve(&table(5000), 0, 0, &curve()).unwrap();
-    let gpu = encode_curve(&table(6000), 1, 0, &curve()).unwrap();
-    assert_eq!(&cpu[62..64], &[0x03, 0xe8]);
-    assert_eq!(&gpu[62..64], &[0x04, 0xb0]);
-    let odd = encode_curve(&table(5005), 0, 0, &curve()).unwrap();
-    assert_eq!(odd[0], 0x80);
-    assert_eq!(&odd[70..72], &[0x09, 0xc6]); // 50% of 5005 = 2502.5 -> 2502.
+fn decodes_fractional_targets_stop_and_distinct_thresholds_without_normalizing() {
+    let mut raw = raw_oem_table(
+        5000,
+        [0, 1500, 2000, 2250, 2500, 3000, 3500, 4000, 4500, 5000],
+    );
+    raw[23] = 31;
+    raw[44..46].copy_from_slice(&1091u16.to_be_bytes());
+    raw[64..66].copy_from_slice(&1983u16.to_be_bytes());
+    raw[66..68].copy_from_slice(&1612u16.to_be_bytes());
+    let captured = decode_curve(&raw).unwrap();
+    assert_eq!(captured.points[0].rpm, 0);
+    assert_eq!(captured.points[1].down_temp_c, 31);
+    assert_eq!(captured.points[1].rpm, 1983);
+    assert_eq!(captured.points[1].down_rpm, 1091);
+    assert_eq!(captured.points[2].rpm, 1612);
+    assert!(captured.validate().is_ok());
+    assert!(captured.validate_edit().is_err());
+    assert!(encode_curve(&raw, 0, 0, &captured).is_err());
 }
 
 #[test]
 fn rejects_bad_targets_before_any_encoding() {
-    let mut points = curve();
-    points[0].rpm_pct = 0;
-    assert!(validate_curve(&points).is_err());
-    points = curve();
-    points[1].temp_c = points[0].temp_c;
-    assert!(validate_curve(&points).is_err());
-    points = curve();
-    points[4].rpm_pct = 20;
-    assert!(validate_curve(&points).is_err());
-    points = curve();
-    points[9].rpm_pct = 95;
-    assert!(validate_curve(&points).is_err());
-    points = curve();
-    points[9].temp_c = 95;
-    assert!(validate_curve(&points).is_ok());
+    for (index, rpm) in [(0, 0), (0, 999), (4, 1200), (9, 4750)] {
+        let mut target = curve();
+        target.points[index].rpm = rpm;
+        target.points[index].down_rpm = rpm;
+        assert!(target.validate().is_ok());
+        assert!(target.validate_edit().is_err());
+        assert!(encode_curve(&table(5000), 0, 0, &target).is_err());
+    }
+    let mut target = curve();
+    target.points[9].temp_c = 95;
+    assert!(target.validate_edit().is_ok());
+    target.points[1].temp_c = target.points[0].temp_c;
+    assert!(target.validate().is_err());
+    assert!(encode_curve(&table(6000), 0, 0, &curve()).is_err());
     assert!(encode_curve(&table(0), 0, 0, &curve()).is_err());
     assert!(encode_curve(&table(5000), 4, 0, &curve()).is_err());
     assert!(encode_curve(&table(5000), 0, 4, &curve()).is_err());
@@ -81,9 +124,11 @@ fn rejects_bad_targets_before_any_encoding() {
 
 #[test]
 fn reads_existing_zero_percent_without_fabricating_the_new_twenty_percent_floor() {
-    let mut raw = encode_curve(&table(5000), 0, 0, &curve()).unwrap();
-    raw[62..64].fill(0);
-    assert_eq!(decode_curve(&raw).unwrap()[0].rpm_pct, 0);
+    let mut raw = raw_oem_table(
+        5000,
+        [0, 1500, 2000, 2250, 2500, 3000, 3500, 4000, 4500, 5000],
+    );
+    assert_eq!(decode_curve(&raw).unwrap().points[0].rpm, 0);
     raw[62..64].copy_from_slice(&6000u16.to_be_bytes());
     assert!(decode_curve(&raw).is_err());
 }

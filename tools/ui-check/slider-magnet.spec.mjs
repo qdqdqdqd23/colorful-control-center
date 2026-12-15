@@ -62,7 +62,7 @@ test("风扇偏移吸入、保持和脱开，完成时只提交一次", async ({
   expect(await writes(page)).toEqual([]);
   await page.mouse.up();
   await expect.poll(() => writes(page)).toEqual([
-    { command: "set_fan_offset", args: { request: { expected: { mode: 0, slot: null, offsetPct: 0 }, pct: 50, modeChange: null } } },
+    { command: "set_fan_offset", args: { request: { expected: { mode: 0, slot: null, offsetPct: 0 }, pct: 50 } } },
   ]);
   await expect(slider).toBeEnabled();
   await slider.press("ArrowRight");

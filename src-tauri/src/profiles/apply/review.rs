@@ -95,7 +95,6 @@ pub(in crate::profiles) fn display_action(
         crate::hal::authorization::prompt::Restriction::enter(reviewed.permission.is_none());
     let mut devices = devices.scopes(hal, gpu)?;
     let _gate = hal.begin_write()?;
-    check_background_software(hal, &reviewed.file.settings, reviewed.binding())?;
     let (before, _) = preflight(hal, gpu, &reviewed.file.settings, &mut devices, None)?;
     check_mode_review(&before, reviewed.binding())?;
     if reviewed.file.settings.display.is_some() != reviewed.display.is_some()

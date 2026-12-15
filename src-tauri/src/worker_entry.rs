@@ -1,5 +1,5 @@
 //! 工作进程入口在窗口、控制租约及HAL装配之前分派。
-use crate::{battery, display, gpu_power, platform, startup, watchdog};
+use crate::{battery, display, gpu_power, platform, startup};
 
 pub(super) fn run(args: &[String]) -> Option<u32> {
     let flag = args.first()?.as_str();
@@ -16,7 +16,6 @@ pub(super) fn run(args: &[String]) -> Option<u32> {
         "--oem-gpu-power" => return Some(gpu_power::run_child(args)),
         "--battery-calibration" => battery::calibration::run_child(),
         "--display-watchdog" => display::run_child(),
-        "--fan-watchdog" => watchdog::run_child(),
         crate::shutdown::deadline::FLAG => {
             if args.len() == 1 {
                 crate::shutdown::deadline::run_child()
@@ -29,9 +28,6 @@ pub(super) fn run(args: &[String]) -> Option<u32> {
     match result {
         Ok(()) => Some(0),
         Err(error) => {
-            if flag == "--fan-watchdog" {
-                watchdog::report_failure(&format!("{error:#}"));
-            }
             eprintln!("[{flag}] {error:#}");
             Some(1)
         }

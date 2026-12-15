@@ -5,7 +5,7 @@ use tauri::{AppHandle, Manager};
 
 use crate::hal::Hal;
 use crate::profiles::builtins;
-use crate::profiles::{Application, ProfileGroup, ProfileMeta, ProfileSettings};
+use crate::profiles::{Application, ProfileCatalog, ProfileGroup, ProfileSettings};
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -57,7 +57,7 @@ pub(crate) async fn save_profile(
 }
 
 #[tauri::command]
-pub(crate) async fn list_profiles(app: AppHandle) -> Result<Vec<ProfileMeta>, String> {
+pub(crate) async fn list_profiles(app: AppHandle) -> Result<ProfileCatalog, String> {
     crate::shutdown::blocking(move || crate::profiles::list(&app))
         .await
         .and_then(|result| result)

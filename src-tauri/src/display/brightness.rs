@@ -6,6 +6,7 @@ use std::{
     sync::atomic::{AtomicBool, Ordering},
     time::{Duration, Instant},
 };
+#[cfg(not(control_sim))]
 use tauri::Manager;
 #[cfg(test)]
 #[path = "brightness/tests.rs"]
@@ -136,6 +137,7 @@ fn validate_device(device: &str) -> Result<()> {
     Ok(())
 }
 
+#[cfg(not(control_sim))]
 pub(crate) async fn read(app: tauri::AppHandle, device: String) -> Result<Status> {
     validate_device(&device)?;
     run_job(
@@ -147,6 +149,7 @@ pub(crate) async fn read(app: tauri::AppHandle, device: String) -> Result<Status
     .await
 }
 
+#[cfg(not(control_sim))]
 pub(crate) async fn apply(app: tauri::AppHandle, request: Request) -> Result<()> {
     validate_device(&request.device)?;
     run_job(
@@ -165,6 +168,7 @@ pub(crate) async fn apply(app: tauri::AppHandle, request: Request) -> Result<()>
     .await
 }
 
+#[cfg(not(control_sim))]
 async fn run_job<T: Send + 'static>(
     app: tauri::AppHandle,
     job: Job,
@@ -188,6 +192,7 @@ async fn run_job<T: Send + 'static>(
     }
 }
 
+#[cfg(not(control_sim))]
 fn native_read(device: &str, deadline: Instant) -> Result<Status> {
     #[cfg(test)]
     {
@@ -211,6 +216,7 @@ fn native_read(device: &str, deadline: Instant) -> Result<Status> {
     }
 }
 
+#[cfg(not(control_sim))]
 fn native_apply(
     display: &Controller,
     hal: &Hal,
@@ -237,6 +243,7 @@ fn native_apply(
 }
 
 pub(crate) fn can_output(deadline: Instant) -> Result<()> {
+    #[cfg(not(control_sim))]
     ensure!(!crate::shutdown::closing(), crate::shutdown::CLOSING);
     ensure!(Instant::now() < deadline, "Windows 亮度操作超时");
     Ok(())

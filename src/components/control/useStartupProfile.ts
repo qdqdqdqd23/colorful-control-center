@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { getStartupProfile, listProfiles, setStartupProfile, type ProfileMeta, type BackgroundProfileBinding, type ProfileModeApproval } from "../../api/client";
-import { loadBackgroundProfile, type ProfileSelection } from "../../app/useProfileReads";
+import { loadBackgroundProfile, rejectedProfiles, type ProfileSelection } from "../../app/useProfileReads";
 import { useProfileApplicationState } from "../../app/profile-application";
 import { toast } from "../use-toast";
 
@@ -13,6 +13,7 @@ export function useStartupProfile(active: boolean) {
   const lastSaved = useRef("");
   const [selection, setSelection] = useState<ProfileSelection | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const [lastRun, setLastRun] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const writing = useRef(false);
@@ -27,7 +28,7 @@ export function useStartupProfile(active: boolean) {
     setReady(false);
     Promise.allSettled([listProfiles(), getStartupProfile()]).then(([list, current]) => {
       if (cancelled) return;
-      setProfiles(list.status === "fulfilled" ? list.value : []);
+      setProfiles(list.status === "fulfilled" ? list.value.profiles : []);
       if (current.status === "fulfilled") {
         const next = current.value.selection?.profile ?? "", previous = lastSaved.current;
         lastSaved.current = next;
@@ -37,7 +38,9 @@ export function useStartupProfile(active: boolean) {
       } else {
         setSavedBinding(undefined); setBindingIssue(null); setLastRun(null);
       }
-      setError([list, current].flatMap(result => result.status === "rejected" ? [String(result.reason)] : []).join("；") || null);
+      const listIssue = list.status === "fulfilled" ? rejectedProfiles(list.value.rejected) : String(list.reason);
+      setNotice(list.status === "fulfilled" ? listIssue : null);
+      setError([list.status === "rejected" && String(list.reason), current.status === "rejected" && String(current.reason)].filter(Boolean).join("；") || null);
       setReady(true);
     });
     return () => { cancelled = true; };
@@ -71,7 +74,7 @@ export function useStartupProfile(active: boolean) {
     if (!name && saved !== "") void save("", null);
   };
   const unchanged = selected === saved && !bindingIssue && sameMode(savedBinding?.mode ?? null, selection?.modeAuthorization ?? null);
-  return { profiles, selected, saved, selection, unchanged, error: error ?? bindingIssue, lastRun, busy, ready, choose,
+  return { profiles, selected, saved, selection, unchanged, error: error ?? bindingIssue, notice, lastRun, busy, ready, choose,
     apply: () => selected ? save(selected, selection) : Promise.resolve(), reread: () => reread(value => value + 1) };
 }
 

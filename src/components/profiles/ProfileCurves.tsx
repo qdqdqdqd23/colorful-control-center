@@ -23,10 +23,6 @@ function curves(settings: ProfileSettings | null, live: ProfileSettings | null =
     ...Object.entries(settings.fanRpmCurves ?? {}).map(([id, points]) => ({
       id, kind: "rpm", unit: "最大转速百分比", points, path: rpmStepPath(points),
     })),
-    ...Object.entries(settings.fanSoftwareCurves ?? {}).map(([id, curve]) => ({
-      id, kind: "software", unit: `风扇强度（软件曲线） · 回差 ${curve!.hysteresisC}° · 斜坡 ${curve!.rampPctPerS}%/秒`, points: curve,
-      path: `M0,${100 - curve!.points[0].dutyPct} ` + curve!.points.map(point => `L${point.tempC},${100 - point.dutyPct}`).join(" "),
-    })),
   ];
 }
 

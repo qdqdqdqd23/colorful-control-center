@@ -1,5 +1,5 @@
 /** 配置档案，应用流水线逐步报告结果。 */
-import type { CurvePoints, RpmPoint, SoftwareCurves } from "./fans";
+import type { CurvePoints, RpmCurve } from "./fans";
 import type { RuntimeCpuSettings, OemModeTarget, OemPerformanceValues } from "./power";
 import type { LightBarValues } from "./lightbar";
 import type { KeyboardValues } from "./keyboard";
@@ -23,8 +23,7 @@ export interface ProfileSettings {
   performanceOptions: OemPerformanceValues | null;
   fanMode: number | null;
   fanOffsetPct?: number | null;
-  fanSoftwareCurves: SoftwareCurves | null;
-  fanRpmCurves: Record<string, RpmPoint[]> | null;
+  fanRpmCurves: Record<string, RpmCurve> | null;
   fanCurves: Record<string, CurvePoints> | null;
   pl1W: number | null;
   pl2W: number | null;
@@ -47,7 +46,7 @@ export interface ProfileSettings {
   gpuPower: { id: string; name: string; values: Pick<GpuPowerDevice, "enabled" | "automaticPowerOff"> } | null;
   graphicsMode: { owner: string; availableMask: number; mode: number } | null;
 }
-export interface ProfileGraphicsModeReview { before: GraphicsModeProfile; target: number; softwareFanRunning: boolean }
+export interface ProfileGraphicsModeReview { before: GraphicsModeProfile; target: number }
 export interface ProfileModeApproval {
   identity: string; target: OemModeTarget; clocks: GpuModeCycle;
   nodeRules: { automaticPowerOff: boolean; action: OemModeGpuAction | null }[];
@@ -55,7 +54,7 @@ export interface ProfileModeApproval {
 }
 export interface ProfileModeGrant { identity: string; automaticPowerOff: boolean[] | null; driver: string | null; driverDeferred: boolean }
 export interface BackgroundProfileBinding { profile: string; digest: string; mode: ProfileModeGrant | null }
-export interface ProfileGpuPowerReview { before: GpuPowerDevice; target: NonNullable<ProfileSettings["gpuPower"]>["values"]; softwareFanRunning: boolean }
+export interface ProfileGpuPowerReview { before: GpuPowerDevice; target: NonNullable<ProfileSettings["gpuPower"]>["values"] }
 export interface ProfileDisplayReview { displays: { before: DisplayMode; target: DisplayMode }[] }
 export interface ProfileApplication { id: number; revision: number; origin: "manual" | "startup" | "ac" | "battery" | "resume"; targetsApplied: boolean; name: string; steps: ApplyStep[]; pending: DisplayProfile["pending"] }
 
@@ -73,7 +72,7 @@ export interface ManualProfilePreview {
   before: ProfileSettings | null;
   modeTarget: OemModeTarget | null;
   fanOffsetReview: { firmwareMode: number; selectedMode: number; slot: number | null; raw: number; pct: number;
-    needsSave: boolean; softwareRunning: boolean; targetSlot: number | null; targetMode: number | null } | null;
+    needsSave: boolean; targetSlot: number | null; targetMode: number | null } | null;
   displayReview: ProfileDisplayReview | null;
   gpuPowerReview: ProfileGpuPowerReview | null;
   graphicsModeReview: ProfileGraphicsModeReview | null;
@@ -99,7 +98,8 @@ export interface ApplyStep {
   message: string;
 }
 
-export const listProfiles = (): Promise<ProfileMeta[]> => invoke("list_profiles");
+export interface ProfileCatalog { profiles: ProfileMeta[]; rejected: string[] }
+export const listProfiles = (): Promise<ProfileCatalog> => invoke("list_profiles");
 export const saveProfile = (name: string, settings: ProfileSettings, expectedRevision: string | null): Promise<{ ok: boolean; message: string }> =>
   invoke("save_profile", { args: { name, settings, expectedRevision } });
 export const deleteProfile = (name: string, expectedRevision: string): Promise<{ ok: boolean; message: string }> =>

@@ -42,6 +42,7 @@ internal static partial class InstallerChecks
                 return 0;
             }
             CheckPaths();
+            CheckDriverProvisioning();
             CheckWizard();
             CheckUnavailableLocation();
             CheckRecoveredLocation();
@@ -218,7 +219,7 @@ internal static partial class InstallerChecks
         Func<InstallationRequest, IProgress<InstallProgress>, Func<bool>, System.Threading.Tasks.Task<bool>> run = null,
         Size? workArea = null)
     {
-        var window = new InstallerWindow(existing, run ?? new InstallerEngine().Run, launch, workArea) {
+        var window = new InstallerWindow(existing, run ?? new InstallerEngine(IsolatedDriverProvisioning).Run, launch, workArea) {
             ShowActivated = false, ShowInTaskbar = false, Left = -20000, Top = -20000,
             WindowStartupLocation = WindowStartupLocation.Manual,
         };

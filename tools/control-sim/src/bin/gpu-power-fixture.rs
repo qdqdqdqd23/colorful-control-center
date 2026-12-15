@@ -172,7 +172,10 @@ fn parent(root: &Path, lease: &str, scenario: &str) -> Result<()> {
     let plan = Plan {
         id: initial.device.id.clone(),
         expected: initial.device.target(),
-        target: Target::requested(false),
+        target: Target {
+            enabled: false,
+            automatic_power_off: true,
+        },
     };
     let mut outcome = run_worker(root, lease, scenario, &plan)?;
     if scenario == "retry" {

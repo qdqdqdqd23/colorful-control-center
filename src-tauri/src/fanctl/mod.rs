@@ -1,4 +1,4 @@
-//! 固件风扇事务、即时状态及独立进程监护。
+//! 固件风扇事务与即时状态。
 mod checkpoint;
 pub(crate) mod custom;
 mod firmware_guard;
@@ -7,13 +7,12 @@ mod policy;
 mod profile;
 pub mod rpm;
 pub(crate) mod saved;
-pub mod software;
 #[cfg(test)]
 mod tests;
 
 use crate::{
     hal::{Hal, oem_dchu::Dchu},
-    powerctl::mode::boost::{self, FanTarget},
+    powerctl::mode::boost,
 };
 use anyhow::{Context, Result, ensure};
 use ccc_core::{
@@ -25,8 +24,7 @@ pub use checkpoint::{FanCheckpoint, checkpoint, restore_checkpoint};
 pub(crate) use checkpoint::{
     checkpoint_for_options, preserve_after_mode_command, preserve_option_values,
 };
-use firmware_guard::ensure_software_control_allowed;
-pub(crate) use offset::{OffsetCheckpoint, OffsetResult, set_manual_offset};
+pub(crate) use offset::{OffsetCheckpoint, set_manual_offset};
 pub(crate) use policy::ModePolicy;
 pub use profile::{CurveKind, CurvePoints, FanProfile};
 pub(crate) use profile::{OffsetSource, supports_noiseless};
@@ -40,12 +38,7 @@ pub(crate) const FAN_MODE_NOISELESS: u8 = 8;
 pub(crate) const NOISELESS_FAN_LABEL: &str = "寂静模式";
 
 pub(crate) fn ensure_manual_allowed(hal: &Hal) -> Result<()> {
-    ensure!(
-        !hal.fan_recovery_pending()
-            && (!hal.software_fan_release_unverified()? || software::read(hal)?.is_some()),
-        "尚未确认风扇已退出软件调速，暂不能修改风扇设置"
-    );
-    hal.with_dchu(|io| firmware_guard::ensure_idle(io).map(|_| ()))
+    hal.with_dchu(firmware_guard::ensure_idle)
 }
 
 pub(crate) fn offset_supported(
@@ -112,18 +105,10 @@ pub fn read_profile(hal: &Hal) -> Result<FanProfile> {
             }
         }
     }
-    profile.safety_status = hal.safety_status();
-    profile.software_supported = hal.software_fan_supported()
-        && profile.fan_count == 2
-        && ["cpu", "gpu1"].iter().all(|id| {
-            profile.fans.iter().any(|f| f.present && f.id == *id)
-                || profile.rpm_fans.iter().any(|f| f.id == *id)
-        });
-    profile.software = software::read(hal)?;
     profile.blocked_reason = ensure_manual_allowed(hal).err().map(|e| format!("{e:#}"));
     if profile.custom_supported && profile.custom_blocked_reason.is_none() {
         profile.custom_blocked_reason =
-            boost::ensure_fan_allowed(hal, FanTarget::Firmware(FAN_MODE_CUSTOM))
+            boost::ensure_fan_allowed(hal, FAN_MODE_CUSTOM)
                 .err()
                 .map(|error| format!("{error:#}"));
     }
@@ -135,8 +120,6 @@ fn update_offset_availability(profile: &mut FanProfile) {
     if profile.offset_blocked_reason.is_none() {
         profile.offset_blocked_reason = if let Some(reason) = &profile.blocked_reason {
             Some(reason.clone())
-        } else if profile.software.is_some() {
-            Some("软件接管期间无法调节加速偏移。".into())
         } else if !matches!(profile.selected_mode, FAN_MODE_AUTO | FAN_MODE_NOISELESS)
             || !profile.available_modes.contains(&profile.selected_mode)
         {
@@ -168,12 +151,6 @@ pub(crate) fn validate_custom_table(hal: &Hal, profile: &FanProfile) -> Result<(
     }
 }
 
-pub(crate) fn release_on_exit(hal: &Hal) -> Result<()> {
-    hal.close_software_fan_session()?;
-    let _gate = hal.begin_write()?;
-    software::stop_safely(hal)
-}
-
 pub fn apply_curve(
     hal: &Hal,
     cpu: Option<OemCurvePoints>,
@@ -198,10 +175,9 @@ pub(super) fn require_custom_mode(mode: u8) -> Result<()> {
 fn write_curve(hal: &Hal, points: [Option<OemCurvePoints>; 3], activate: bool) -> Result<()> {
     ensure_manual_allowed(hal)?;
     let power_mode = hal.with_dchu(|io| crate::powerctl::mode::current_mode(io))?;
-    boost::ensure_fan_allowed(hal, FanTarget::Firmware(FAN_MODE_CUSTOM))?;
+    boost::ensure_fan_allowed(hal, FAN_MODE_CUSTOM)?;
     let current = read_profile(hal)?;
     if !activate {
-        ensure!(current.software.is_none(), "软件风扇正在接管");
         require_custom_mode(current.current_mode)?;
     }
     let updates = profile::prepare(&current, points)?;
@@ -253,17 +229,14 @@ pub(super) fn set_mode_from(
     };
     let policy = ModePolicy::explicit(mode, saved, None);
     policy.validate()?;
-    boost::ensure_fan_allowed(hal, FanTarget::Firmware(mode))?;
+    boost::ensure_fan_allowed(hal, mode)?;
     ensure!(
         current.available_modes.contains(&mode),
         "固件未声明支持此风扇模式"
     );
-    let curves = if mode == FAN_MODE_CUSTOM {
+    if mode == FAN_MODE_CUSTOM {
         validate_custom_table(hal, current)?;
-        rpm::preset_curves(hal, power_mode)?
-    } else {
-        None
-    };
+    }
     let before = checkpoint::capture(hal, current, mode == FAN_MODE_CUSTOM)?;
     checkpoint::transact(hal, power_mode, &before, |io| {
         write_mode_policy(
@@ -272,7 +245,6 @@ pub(super) fn set_mode_from(
             power_mode,
             policy,
             false,
-            curves.as_ref(),
         )
         .with_context(|| format!("写入前 EC 风扇档位 {}", before.mode()))?;
         if mode == FAN_MODE_CUSTOM && current.curve_kind == CurveKind::TwoPoint {
@@ -292,9 +264,8 @@ pub(crate) fn apply_preset_policy(
     ensure_manual_allowed(hal)?;
     policy.validate()?;
     if let Some(mode) = policy.mode() {
-        boost::ensure_fan_allowed(hal, FanTarget::Firmware(mode))?;
+        boost::ensure_fan_allowed(hal, mode)?;
     }
-    let curves = policy.reviewed_curves(hal, power_mode)?;
     hal.with_dchu(|io| {
         ensure_preset(io, power_mode)?;
         if policy.mode().is_some() {
@@ -323,7 +294,6 @@ pub(crate) fn apply_preset_policy(
             power_mode,
             policy,
             automatic_handoff,
-            curves.as_ref(),
         )?;
         if let Some(expected) = offset_raw {
             let actual = io
@@ -344,7 +314,6 @@ fn write_mode_policy(
     power_mode: u8,
     policy: ModePolicy,
     automatic_handoff: bool,
-    curves: Option<&rpm::Curves>,
 ) -> Result<()> {
     ensure_preset(io, power_mode)?;
     let patches = if let Some(mode) = policy.mode() {
@@ -353,9 +322,6 @@ fn write_mode_policy(
             reviewed_dsdt && mode == FAN_MODE_AUTO && (automatic_handoff || saved::automatic(io));
         io.set_fan_policy_verified(mode, reviewed_dsdt, known_automatic)
             .context("确认目标风扇策略")?;
-        if let Some(curves) = curves {
-            rpm::replay(io, power_mode, curves).context("恢复目标预设的 RPM 曲线")?;
-        }
         patches
     } else {
         vec![settings::Patch::new(

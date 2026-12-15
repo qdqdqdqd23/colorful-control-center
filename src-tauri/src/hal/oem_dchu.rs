@@ -3,11 +3,16 @@
 //! ccc-core 的校验与钳位（安全设计 docs/design.md §4）。
 
 use anyhow::{Result, anyhow};
+use std::os::windows::ffi::OsStrExt;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
-use windows_sys::Win32::Foundation::{FARPROC, FreeLibrary};
+use windows_sys::Win32::Foundation::{ERROR_INSUFFICIENT_BUFFER, FARPROC, FreeLibrary};
 use windows_sys::Win32::System::LibraryLoader::{GetProcAddress, LoadLibraryW};
-
-const DLL_PATH: &str = "C:\\Program Files (x86)\\ControlCenter\\DCHU\\InsydeDCHU.dll";
+use windows_sys::Win32::System::Services::{
+    CloseServiceHandle, OpenSCManagerW, OpenServiceW, QUERY_SERVICE_CONFIGW, QueryServiceConfigW,
+    SC_MANAGER_CONNECT, SERVICE_QUERY_CONFIG,
+};
+use windows_sys::core::w;
 const OUTPUT_CAPACITY: usize = 1025; // 0x40C ACPI 输出容器，含 DLL 的尾随复制。
 #[path = "oem_dchu/capabilities.rs"]
 mod capabilities;
@@ -93,14 +98,14 @@ impl Dchu {
     }
 
     pub fn load() -> Result<Self> {
-        let mut wide: Vec<u16> = DLL_PATH.encode_utf16().collect();
-        wide.push(0);
+        let dll_path = dchu_dll_path().map_err(|message| anyhow!(ComponentUnavailable(message)))?;
+        let wide: Vec<u16> = dll_path.as_os_str().encode_wide().chain([0]).collect();
         unsafe {
             let handle = LoadLibraryW(wide.as_ptr());
             if handle.is_null() {
                 return Err(anyhow!(ComponentUnavailable(format!(
-                    "{} 加载失败（驱动未运行或 OEM CC 已卸载）",
-                    DLL_PATH
+                    "{} 加载失败（OEM DCHU 服务未运行或驱动包损坏）",
+                    dll_path.display()
                 ))));
             }
             let to_ptr = |p: FARPROC| -> *mut core::ffi::c_void {
@@ -214,12 +219,6 @@ impl Dchu {
         check_status(status, command, &format!("SetDCHU(cmd={command})"))
     }
 
-    /// SetWMIPackage：256 字节整包写。
-    pub fn set_package(&self, command: i32, package: &[u8; 256]) -> Result<()> {
-        let status = unsafe { (self.set_data)(command, package.as_ptr(), 256) };
-        check_status(status, command, &format!("SetWMIPackage(cmd={command})"))
-    }
-
     /// WriteAppSettings(page, offset, data)。
     pub fn write_settings(&self, page: i32, offset: i32, data: &[u8]) -> Result<()> {
         validate_settings_range(page, offset, data.len())?;
@@ -238,6 +237,105 @@ impl Drop for Dchu {
         if !self.handle.is_null() {
             unsafe { FreeLibrary(self.handle) };
         }
+    }
+}
+
+fn dchu_dll_path() -> std::result::Result<PathBuf, String> {
+    let image = service_image_path()?;
+    let executable = service_executable(&image)
+        .ok_or_else(|| format!("CCDCHUService 映像路径无效：{image}"))?;
+    let directory = Path::new(executable)
+        .parent()
+        .filter(|directory| !directory.as_os_str().is_empty())
+        .ok_or_else(|| format!("CCDCHUService 缺少安装目录：{image}"))?;
+    let path = directory.join("InsydeDCHU.dll");
+    if !path.is_file() {
+        return Err(format!(
+            "{} 不存在（CCDCHUService 驱动包不完整）",
+            path.display()
+        ));
+    }
+    Ok(path)
+}
+
+fn service_executable(image: &str) -> Option<&str> {
+    let trimmed = image.trim();
+    if let Some(rest) = trimmed.strip_prefix('"') {
+        let end = rest.find('"')?;
+        if end == 0 {
+            return None;
+        }
+        let trailing = &rest[end + 1..];
+        if !trailing.is_empty() && !trailing.starts_with(char::is_whitespace) {
+            return None;
+        }
+        return Some(&rest[..end]);
+    }
+    for (dot, _) in trimmed.rmatch_indices('.') {
+        let end = dot.checked_add(4)?;
+        let Some(candidate) = trimmed.get(..end) else {
+            continue;
+        };
+        if !candidate.as_bytes()[dot..].eq_ignore_ascii_case(b".exe") {
+            continue;
+        }
+        let trailing = &trimmed[end..];
+        if trailing.is_empty() || trailing.starts_with(char::is_whitespace) {
+            return Some(candidate);
+        }
+    }
+    None
+}
+
+fn service_image_path() -> std::result::Result<String, String> {
+    unsafe {
+        let manager = OpenSCManagerW(std::ptr::null(), std::ptr::null(), SC_MANAGER_CONNECT);
+        if manager.is_null() {
+            return Err(format!(
+                "无法连接服务管理器（{}）",
+                std::io::Error::last_os_error()
+            ));
+        }
+        let service = OpenServiceW(manager, w!("CCDCHUService"), SERVICE_QUERY_CONFIG);
+        if service.is_null() {
+            let error = std::io::Error::last_os_error();
+            CloseServiceHandle(manager);
+            return Err(format!("未找到 CCDCHUService 服务（{error}）"));
+        }
+        let mut needed = 0u32;
+        let initial = QueryServiceConfigW(service, std::ptr::null_mut(), 0, &mut needed);
+        let query_error = std::io::Error::last_os_error();
+        if initial != 0
+            || needed == 0
+            || query_error.raw_os_error() != Some(ERROR_INSUFFICIENT_BUFFER as i32)
+        {
+            CloseServiceHandle(service);
+            CloseServiceHandle(manager);
+            return Err(format!("无法读取 CCDCHUService 配置（{query_error}）"));
+        }
+        let words = (needed as usize).div_ceil(std::mem::size_of::<usize>());
+        let mut storage = vec![0usize; words];
+        let ok = QueryServiceConfigW(service, storage.as_mut_ptr().cast(), needed, &mut needed);
+        let query_error = std::io::Error::last_os_error();
+        CloseServiceHandle(service);
+        CloseServiceHandle(manager);
+        if ok == 0 {
+            return Err(format!("无法读取 CCDCHUService 配置（{query_error}）"));
+        }
+        let config = &*(storage.as_ptr() as *const QUERY_SERVICE_CONFIGW);
+        if config.lpBinaryPathName.is_null() {
+            return Err("CCDCHUService 缺少服务映像路径".into());
+        }
+        let mut units = Vec::new();
+        for offset in 0.. {
+            let unit = *config.lpBinaryPathName.add(offset);
+            if unit == 0 {
+                break;
+            }
+            units.push(unit);
+        }
+        String::from_utf16(&units)
+            .map_err(|_| "CCDCHUService 映像路径包含无效 UTF-16 字符".to_string())
     }
 }
 

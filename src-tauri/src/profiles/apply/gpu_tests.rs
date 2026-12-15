@@ -2,8 +2,6 @@ use super::*;
 use std::sync::{Arc, atomic::Ordering};
 #[path = "gpu_application_tests.rs"]
 mod application;
-#[path = "gpu_process_tests.rs"]
-mod process;
 
 fn setup(enabled: bool) -> Fixture {
     let mut f = Fixture::new();
@@ -36,30 +34,6 @@ fn success(steps: &[ApplyStep]) {
             .collect::<Vec<_>>()
             .join("；")
     );
-}
-fn curves() -> ccc_core::software_fan::Curves {
-    ["cpu", "gpu1"]
-        .into_iter()
-        .map(|id| {
-            (
-                id.into(),
-                ccc_core::fan::FanCurve {
-                    points: vec![
-                        ccc_core::fan::CurvePoint {
-                            temp_c: 40.0,
-                            duty_pct: 30.0,
-                        },
-                        ccc_core::fan::CurvePoint {
-                            temp_c: 95.0,
-                            duty_pct: 100.0,
-                        },
-                    ],
-                    hysteresis_c: 3.0,
-                    ramp_pct_per_s: 20.0,
-                },
-            )
-        })
-        .collect()
 }
 #[test]
 fn capture_preserves_off_mixed_policy_and_never_reads_disabled_gpu() {
@@ -103,14 +77,11 @@ fn strict_target_rejects_unknown_aliases_invalid_instances_and_conflicts() {
         mem_offset_mhz: None,
     });
     assert!(apply_settings(&f.hal, &f.gpu, f.devices(), &settings).is_err());
-    settings.gpu = None;
-    settings.fan_software_curves = Some(curves());
-    assert!(crate::profiles::validate(&settings).is_err());
     assert!(f.gpu_environment.io.0.lock().unwrap().events.is_empty());
 }
 
 #[test]
-fn migrated_profile_cannot_disable_the_firmware_schedule_before_software_curves() {
+fn removed_fan_targets_are_rejected_even_in_profiles_with_a_dust_schedule() {
     for enabled in [true, false] {
         let f = setup(enabled);
         let firmware_schedule = [1, 1, 9, 0, 0];
@@ -121,7 +92,6 @@ fn migrated_profile_cannot_disable_the_firmware_schedule_before_software_curves(
             state.pages[4][81..86].copy_from_slice(&firmware_schedule);
         }
         let mut settings = wanted(&f, true);
-        settings.fan_software_curves = Some(curves());
         settings.pl1_w = Some(77.0);
         let mut source = serde_json::to_value(crate::profiles::ProfileFile {
             version: 1,
@@ -132,11 +102,8 @@ fn migrated_profile_cannot_disable_the_firmware_schedule_before_software_curves(
         .unwrap();
         source["settings"]["dustSchedule"] =
             serde_json::json!({"weekdays":0,"hour":0,"onResume":false});
-        let file = crate::profiles::import(&source.to_string()).unwrap();
-        let error = apply_settings(&f.hal, &f.gpu, f.devices(), &file.settings)
-            .err()
-            .unwrap();
-        assert!(format!("{error:#}").contains("固件已启用定时或唤醒除尘"));
+        source["settings"]["fanSoftwareCurves"] = serde_json::json!({});
+        assert!(crate::profiles::import(&source.to_string()).is_err());
         let state = f.device.0.lock().unwrap();
         assert_eq!(state.pages[4][81..86], firmware_schedule);
         assert!(state.events.is_empty());
@@ -180,22 +147,6 @@ fn unavailable_driver_after_enable_restores_off_and_writes_no_other_targets() {
     let steps = apply(&f, &settings);
     assert!(steps.iter().any(|s| !s.ok && s.step == "档案开启后复核"));
     assert!(steps.iter().any(|s| s.ok && s.step == "恢复本次独显状态"));
-    assert!(!f.gpu_environment.io.device().enabled);
-    assert!(f.device.0.lock().unwrap().events.is_empty());
-}
-#[test]
-fn unavailable_temperature_after_enable_restores_off_before_other_targets() {
-    let f = setup(false);
-    f.gpu_environment.io.0.lock().unwrap().temperature = None;
-    let mut settings = wanted(&f, true);
-    settings.pl1_w = Some(77.0);
-    settings.fan_software_curves = Some(curves());
-    let steps = apply(&f, &settings);
-    assert!(
-        steps
-            .iter()
-            .any(|s| !s.ok && s.message.contains("GPU 温度丢失"))
-    );
     assert!(!f.gpu_environment.io.device().enabled);
     assert!(f.device.0.lock().unwrap().events.is_empty());
 }

@@ -51,7 +51,7 @@ fn hardware() -> (Hal, Arc<ReadOnly>) {
     let registers = Arc::new(ReadOnly::default());
     let dchu = Dchu::test_io(unused_get, settings, unused_set, unused_write);
     (
-        Hal::test_instance(dchu, None).with_test_msr(registers.clone()),
+        Hal::test_instance(dchu).with_test_msr(registers.clone()),
         registers,
     )
 }

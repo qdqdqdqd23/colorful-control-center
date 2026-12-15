@@ -104,8 +104,11 @@ impl Controller {
 
     fn compatible(&self, hal: &Hal) -> Result<()> {
         hal.ensure_oem_supply_inactive()?;
-        crate::profiles::policy::ensure_inactive(&self.profile_path)
-            .context("供电与唤醒自动档案占用 Windows 电源计划")
+        #[cfg(not(control_sim))]
+        return crate::profiles::policy::ensure_inactive(&self.profile_path)
+            .context("供电与唤醒自动档案占用 Windows 电源计划");
+        #[cfg(control_sim)]
+        Ok(())
     }
 
     pub(crate) fn read(&self, hal: &Hal) -> Result<View> {

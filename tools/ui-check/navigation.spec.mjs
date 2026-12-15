@@ -87,7 +87,7 @@ test("概览与性能散热独立，电源下的档案预览在切页后保留",
   await expect(selected).toHaveAttribute("aria-pressed", "true");
   await expect(profileApply).toBeEnabled();
   expect(await page.evaluate(() => window.__uiFixture.calls.filter(call => /^(set_fan|apply_fan|apply_profile)/.test(call.command))))
-    .toEqual([{ command: "set_fan_offset", args: { request: { expected: { mode: 0, slot: null, offsetPct: 0 }, pct: 38, modeChange: null } } }]);
+    .toEqual([{ command: "set_fan_offset", args: { request: { expected: { mode: 0, slot: null, offsetPct: 0 }, pct: 38 } } }]);
 });
 
 test("托盘请求打开电源下的配置档案并预览指定档案", async ({ page }) => {

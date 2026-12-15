@@ -2,6 +2,8 @@
 
 Status: implemented
 
+> 2026-12-15 历史范围说明：软件风扇、软件会话、独立风扇监护及相关字段已移除；现行契约见 implemented/architecture/2026-12-15-fan-single-source-refactor.md。
+
 ### MUX档案接入边界
 
 - 继续以真实Pi反编译cc3/ControlCenter30/Window1.cs的GPU选择事件、cmd4/sub21、sub22及既有DSDT证据为依据。固件getter只报告本次启动，档案选择不能冒充即时显示路径变化，重启始终独立确认。

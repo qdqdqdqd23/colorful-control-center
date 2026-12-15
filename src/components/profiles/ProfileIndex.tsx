@@ -1,5 +1,6 @@
 import { useId, type ReactNode, type Ref } from "react";
 import type { BuiltinProfileId, ProfileMeta } from "../../api/client";
+import { rejectedProfiles } from "../../app/useProfileReads";
 import type { ProfileTarget } from "../../app/useProfilePreview";
 import type { useProfiles } from "../../app/useProfiles";
 import { Button } from "../Button";
@@ -18,6 +19,7 @@ export function ProfileIndex({ model, actions, preview, previewId, selectedRow, 
 }) {
   const { builtin, target, imported, busy, pending } = model;
   const personalPreview = !!imported || target?.kind === "saved";
+  const rejectedNotice = rejectedProfiles(model.rejected);
   const rowProps = { disabled: busy || pending, previewId, selectedRow };
   return <div className="ccc-profile-layout">
     <GroupCard title="配置档案" className="ccc-profile-composer">
@@ -32,9 +34,10 @@ export function ProfileIndex({ model, actions, preview, previewId, selectedRow, 
     </GroupCard>
     <GroupCard title="我的档案" className="ccc-profile-section" aria-label="档案列表" actions={actions}>
       <div className="ccc-profile-list">
-        {model.status === "ready" && !model.profiles.length && <p className="ccc-profile-message ccc-control-caption">还没有个人档案</p>}
+        {model.status === "ready" && !model.listError && !rejectedNotice && !model.profiles.length && <p className="ccc-profile-message ccc-control-caption">还没有个人档案</p>}
         {model.status === "loading" && <Loading className="ccc-profile-message" label="正在读取档案…" />}
-        {model.listError && model.status === "error" && <ListError error={model.listError} label="重新读取档案" onRetry={model.reload} />}
+        {model.status !== "loading" && rejectedNotice && <p className="ccc-profile-message ccc-control-caption is-warn" role="status">{rejectedNotice}</p>}
+        {model.listError && model.status !== "loading" && <ListError error={model.listError} label="重新读取档案" onRetry={model.reload} />}
         {model.rulesError && <p className="ccc-profile-message ccc-control-caption is-warn">部分规则引用无法读取 · {model.rulesError}</p>}
         {model.profiles.map(profile => <ProfileRow key={profile.name} {...rowProps} title={profile.name}
           description={profile.groups.map(group => PROFILE_GROUP_LABELS[group]).join(" · ")}

@@ -12,10 +12,21 @@ namespace ColorfulControlCenter.Installer
     {
         internal string Phase { get; set; }
         internal double? Fraction { get; set; }
+        internal bool RestartRequired { get; set; }
     }
 
     internal sealed class InstallerEngine
     {
+        private readonly Func<string, IProgress<InstallProgress>, StreamWriter, Task<bool>> provisionDriver;
+
+        internal InstallerEngine()
+            : this(ProvisionDriver) { }
+
+        internal InstallerEngine(Func<string, IProgress<InstallProgress>, StreamWriter, Task<bool>> provisionDriver)
+        {
+            this.provisionDriver = provisionDriver;
+        }
+
         internal async Task<bool> Run(InstallationRequest request, IProgress<InstallProgress> progress,
             Func<bool> confirmClose)
         {
@@ -23,36 +34,27 @@ namespace ColorfulControlCenter.Installer
             Directory.CreateDirectory(staging);
             string logPath = Path.Combine(staging, "install.log");
             string engine = Path.Combine(staging, "engine.exe");
+            string pawnIo = Path.Combine(staging, "PawnIO_setup.exe");
             using (var log = new StreamWriter(logPath, false, new UTF8Encoding(false)) { AutoFlush = true })
             {
                 log.WriteLine(DateTimeOffset.Now + " | " + Product.Version + " | " + request.Directory);
                 try
                 {
-                    await Extract(engine, progress);
-                    if (!String.Equals(Hash(engine), Product.EngineSha256, StringComparison.OrdinalIgnoreCase))
-                        throw new IOException("安装引擎校验失败，请重新下载安装包。");
-                    log.WriteLine("Payload verified.");
-                    int code = await InstallFiles(engine, request, progress, log);
-                    if (code == Product.ControllerRunningExitCode)
-                    {
-                        progress.Report(new InstallProgress { Phase = "等待确认关闭控制台" });
-                        if (!confirmClose())
-                        {
-                            log.WriteLine("User canceled before requesting controller exit.");
-                            return false;
-                        }
-                        progress.Report(new InstallProgress { Phase = "正在关闭控制台" });
-                        if (!await ReleaseController(request, log))
-                        {
-                            log.WriteLine("User canceled administrator authorization.");
-                            return false;
-                        }
-                        code = await InstallFiles(engine, request, progress, log);
-                    }
-                    if (code != 0) throw new EngineExitFailure(code);
+                    await ExtractResource("CCC.Engine", engine, progress, "正在准备安装文件", true);
+                    VerifyResource(engine, Product.EngineSha256, "安装引擎校验失败，请重新下载安装包。");
+                    await ExtractResource("CCC.PawnIO", pawnIo, progress, "正在准备 CPU 调校驱动", false);
+                    VerifyResource(pawnIo, Product.PawnIoSetupSha256, "CPU 调校驱动安装器校验失败，请重新下载安装包。");
+                    log.WriteLine("Payloads verified.");
+                    int? code = await InstallFilesWithRecovery(engine, request, progress, log, confirmClose);
+                    if (!code.HasValue) return false;
+                    if (code.Value != 0) throw new EngineExitFailure(code.Value);
                     progress.Report(new InstallProgress { Phase = "正在核对安装文件" });
                     VerifyInstallation(request.Directory);
-                    log.WriteLine("Application hash and uninstaller verified. Installation complete.");
+                    log.WriteLine("Application hash and uninstaller verified.");
+                    bool restartRequired = await provisionDriver(pawnIo, progress, log);
+                    if (restartRequired)
+                        progress.Report(new InstallProgress { Phase = "安装完成", RestartRequired = true });
+                    log.WriteLine("Installation complete.");
                     return true;
                 }
                 catch (Exception error)
@@ -62,18 +64,33 @@ namespace ColorfulControlCenter.Installer
                 }
                 finally
                 {
-                    try { if (File.Exists(engine)) File.Delete(engine); }
-                    catch (Exception error) { log.WriteLine("Payload cleanup: " + error.Message); }
+                    DeleteStagingFile(engine, log);
+                    DeleteStagingFile(pawnIo, log);
                 }
             }
         }
 
-        private static async Task<int> InstallFiles(string engine, InstallationRequest request,
-            IProgress<InstallProgress> progress, StreamWriter log)
+        private static async Task<int?> InstallFilesWithRecovery(string engine, InstallationRequest request,
+            IProgress<InstallProgress> progress, StreamWriter log, Func<bool> confirmClose)
         {
             log.WriteLine("Starting NSIS.");
             progress.Report(new InstallProgress { Phase = "正在安装程序" });
             int code = await RunProcess(engine, request.EngineArguments());
+            log.WriteLine("NSIS exit code: " + code);
+            if (code != Product.ControllerRunningExitCode) return code;
+            progress.Report(new InstallProgress { Phase = "等待确认关闭控制台" });
+            if (!confirmClose())
+            {
+                log.WriteLine("User canceled before requesting controller exit.");
+                return null;
+            }
+            progress.Report(new InstallProgress { Phase = "正在关闭控制台" });
+            if (!await ReleaseController(request, log))
+            {
+                log.WriteLine("User canceled administrator authorization.");
+                return null;
+            }
+            code = await RunProcess(engine, request.EngineArguments());
             log.WriteLine("NSIS exit code: " + code);
             return code;
         }
@@ -84,11 +101,20 @@ namespace ColorfulControlCenter.Installer
             catch (Exception error) { throw new IOException(EngineExitFailure.ControllerExitInstructions, error); }
         }
 
-        private static async Task Extract(string outputPath, IProgress<InstallProgress> progress)
+        private static Task<bool> ProvisionDriver(string setupPath, IProgress<InstallProgress> progress, StreamWriter log)
         {
-            using (var input = Assembly.GetExecutingAssembly().GetManifestResourceStream("CCC.Engine"))
+            progress.Report(new InstallProgress { Phase = "正在安装 CPU 调校驱动" });
+            return Task.Run(() => PawnIoProvisioner.Ensure(setupPath, PawnIoProvisioner.IsServiceInstalled,
+                PawnIoProvisioner.InstallElevated, delegate(string message) { log.WriteLine(message); }));
+        }
+
+        private static async Task ExtractResource(string resourceName, string outputPath,
+            IProgress<InstallProgress> progress, string phase, bool showFraction)
+        {
+            using (var input = Assembly.GetExecutingAssembly().GetManifestResourceStream(resourceName))
             {
-                if (input == null) throw new InvalidDataException("安装包缺少引擎，请重新下载。");
+                if (input == null) throw new InvalidDataException("安装包缺少所需载荷，请重新下载。");
+                if (!showFraction) progress.Report(new InstallProgress { Phase = phase });
                 using (var output = File.Create(outputPath))
                 {
                     var buffer = new byte[81920];
@@ -98,12 +124,25 @@ namespace ColorfulControlCenter.Installer
                     {
                         await output.WriteAsync(buffer, 0, count);
                         copied += count;
-                        progress.Report(new InstallProgress {
-                            Phase = "正在准备安装文件", Fraction = (double)copied / input.Length,
-                        });
+                        if (showFraction)
+                            progress.Report(new InstallProgress {
+                                Phase = phase, Fraction = (double)copied / input.Length,
+                            });
                     }
                 }
             }
+        }
+
+        private static void VerifyResource(string path, string expected, string message)
+        {
+            if (!String.Equals(Hash(path), expected, StringComparison.OrdinalIgnoreCase))
+                throw new IOException(message);
+        }
+
+        private static void DeleteStagingFile(string path, StreamWriter log)
+        {
+            try { if (File.Exists(path)) File.Delete(path); }
+            catch (Exception error) { log.WriteLine("Payload cleanup: " + error.Message); }
         }
 
         private static Task<int> RunProcess(string executable, string arguments)

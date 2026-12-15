@@ -106,7 +106,7 @@ fn runtime_lock_or_missing_transport_rejects_all_profile_targets_before_write() 
         .unwrap();
     assert!(error.to_string().contains("锁定"));
     assert!(f.device.0.lock().unwrap().events.is_empty());
-    let no_msr = Hal::test_instance(fixtures::io(), None);
+    let no_msr = Hal::test_instance(fixtures::io());
     assert!(
         apply_settings(&no_msr, &f.gpu, f.devices(), &settings)
             .err()
@@ -306,7 +306,7 @@ fn changed_profile_cannot_execute_an_unreviewed_runtime_target() {
 #[test]
 fn saved_only_profile_keeps_its_original_meaning_without_an_msr_provider() {
     let f = Fixture::new();
-    let hal = Hal::test_instance(fixtures::io(), None);
+    let hal = Hal::test_instance(fixtures::io());
     let before = f.device.0.lock().unwrap().power;
     let settings = ProfileSettings {
         pl1_w: Some(70.0),

@@ -45,7 +45,6 @@ pub struct ModeProfile {
     pub energy: Option<EnergyState>,
     pub available_modes: Vec<u8>,
     pub targets: Vec<Target>,
-    pub software_active: bool,
     pub blocked_reason: Option<String>,
 }
 
@@ -215,7 +214,6 @@ pub fn read(hal: &Hal) -> Result<ModeProfile> {
             ac_mode,
             energy,
             available_modes: modes,
-            software_active: false,
             blocked_reason: support_issue
                 .or_else(|| {
                     (!is_power_mode(current_mode))
@@ -234,7 +232,6 @@ pub fn read(hal: &Hal) -> Result<ModeProfile> {
             .err()
             .map(|e| format!("{e:#}"))
     });
-    profile.software_active = crate::fanctl::software::active(hal)?;
     Ok(profile)
 }
 

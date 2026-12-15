@@ -6,8 +6,8 @@ import { optionChoice } from "./cooling-choice";
 
 const { turboFan, dtt } = PERFORMANCE_OPTION_LABELS;
 
-export function CoolingOptions({ options, busy, disallowed, custom, software, onChoice }: {
-  options: OemPerformanceOptions; busy: boolean; disallowed: (choice: CoolingChoice) => boolean; custom: boolean; software: boolean;
+export function CoolingOptions({ options, busy, disallowed, custom, onChoice }: {
+  options: OemPerformanceOptions; busy: boolean; disallowed: (choice: CoolingChoice) => boolean; custom: boolean;
   onChoice: (choice: CoolingChoice) => void;
 }) {
   const { current, appliesInCurrentMode: applies, dttDriverAvailable: driver, currentMode } = options;
@@ -41,7 +41,6 @@ export function CoolingOptions({ options, busy, disallowed, custom, software, on
     </p>}
     {applies && currentMode === 2 && custom && current.turboFan !== null &&
       <p className="ccc-control-caption">退出自定义固件风扇曲线后可修改{turboFan}。</p>}
-    {software && (applies || quiet) && <p className="ccc-control-caption">在「风扇模式」选择「自动」后，可更改需要切换风扇档位的选项。</p>}
     {options.blockedReason && <p className="ccc-control-caption">{options.blockedReason}</p>}
   </div>;
 }

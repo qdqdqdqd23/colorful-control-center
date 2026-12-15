@@ -2,7 +2,7 @@ pub(crate) mod deadline;
 mod lifecycle;
 
 use crate::{
-    battery, display, fanctl, hal::Hal, hotkeys, osd, preferences, profiles, startup, tray,
+    battery, display, hal::Hal, hotkeys, osd, preferences, profiles, startup, tray,
 };
 use anyhow::{Result, anyhow, ensure};
 use lifecycle::{Lifecycle, Operation};
@@ -127,9 +127,6 @@ fn clean_up(app: &AppHandle) -> i32 {
     if let Some(worker) = &policy {
         record("停止自动档案调度", worker.request_stop());
     }
-    if let Some(hal) = app.try_state::<Hal>() {
-        record("停止软件风扇接管", hal.close_software_fan_session());
-    }
     LIFECYCLE.drain();
     preferences::save_window_placement(app);
 
@@ -161,15 +158,11 @@ fn clean_up(app: &AppHandle) -> i32 {
         if let Some(budget) = app.try_state::<crate::power_budget::Controller>() {
             record("插电功耗分配", budget.release_on_exit(&hal));
         }
-        record("软件风扇", fanctl::release_on_exit(&hal));
         if let Some(controller) = app.try_state::<display::Controller>() {
             record("显示试用", controller.release_on_exit(&hal));
         }
         if let Some(controller) = app.try_state::<battery::Controller>() {
             record("电池校准", controller.release_calibration_on_exit(&hal));
-        }
-        while hal.fan_recovery_pending() {
-            thread::sleep(Duration::from_millis(50));
         }
     }
     record("托盘", tray::stop(app));

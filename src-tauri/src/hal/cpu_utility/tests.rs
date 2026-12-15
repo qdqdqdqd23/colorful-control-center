@@ -270,7 +270,6 @@ fn display_sampling_is_separate_from_fan_and_safety_snapshots() {
     let io = Memory::new([Event::Value(0, 42.0)]);
     let hal = super::super::Hal::test_instance(
         super::super::oem_dchu::Dchu::test_io(buffer, read, set, write),
-        None,
     );
     *hal.cpu_utility.lock().unwrap() = Sampler::with_counter(io.clone());
     assert!(hal.snapshot().cpu_utility.is_none());

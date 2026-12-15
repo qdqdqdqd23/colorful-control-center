@@ -120,6 +120,12 @@ namespace ColorfulControlCenter.Installer
             KeyboardNavigation.SetIsTabStop(heading, false);
             AutomationProperties.SetHeadingLevel(heading, AutomationHeadingLevel.Level1);
             body.Children.Add(heading);
+            if (step == InstallerStep.Complete && restartRequired && failure == null)
+            {
+                var restart = Text("重启电脑后即可使用 CPU 实时调校。", 14, "Muted", new Thickness(0, 8, 0, 0));
+                restart.TextAlignment = TextAlignment.Center;
+                body.Children.Add(restart);
+            }
             if (step == InstallerStep.Confirm) BuildLocation();
             else if (busy) BuildProgress();
             if (failure != null) BuildError();

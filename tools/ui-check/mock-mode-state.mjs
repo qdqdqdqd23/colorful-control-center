@@ -46,7 +46,7 @@ export function modePreviewTarget(data, mode, values = data.performanceOptions.c
   const target = { mode, fromMode: p.currentMode, acMode: mode, gpu: modeGpuReview(data, mode), unavailableReason: null,
     energy: data.modeEnergy.hardwarePState ? { hardwarePState: true, energyStar: null } : { hardwarePState: false, energyStar: [2, 1, 0, 2][mode] },
     turbo, dtt: active && values.dtt === true, fan, aspm: null, powerPlan: null };
-  return { ...target, revision: JSON.stringify([target, data.acMode, data.modeEnergy, p.current, data.fan.currentMode, data.fan.offsetPct, data.fan.software]) };
+  return { ...target, revision: JSON.stringify([target, data.acMode, data.modeEnergy, p.current, data.fan.currentMode, data.fan.offsetPct, data.fan.rpmFans]) };
 }
 export function applyModeFan(data, target) {
   const { fan } = target;
@@ -54,7 +54,6 @@ export function applyModeFan(data, target) {
     if (fan.offsetPct !== null) data.fan.offsetPct = fan.offsetPct;
     data.fan.currentMode = fan.mode;
   }
-  data.fan.software = null;
   if (target.mode === 2 && data.performanceFanMode !== null) data.performanceFanMode = fan.savedMode === 1 ? 0 : fan.savedMode;
 }
 export function rememberMode(data, selection, target) {
@@ -65,7 +64,7 @@ export function rememberMode(data, selection, target) {
     : optionCommand(p.currentMode, p.currentMode === 2 && p.current.turboFan, p.currentMode === 2 && p.current.dtt);
   const offsetRaw = data.fanKind === "rpmTable" || data.fan.offsetPct === null ? null : Math.round(data.fan.offsetPct * 255 / 100);
   data.modeInitial ??= { mode: p.currentMode, command, acMode: null, energy: null, gpu: null, options: structuredClone(p.current),
-    fan: { mode: data.fan.currentMode, offsetRaw, software: structuredClone(data.fan.software), curveTable: null, rpmPairs: null,
+    fan: { mode: data.fan.currentMode, offsetRaw, curveTable: null, rpmPairs: null,
       fields: fanFields } };
   if (!selection) return;
   if (data.modeInitial.acMode === null) data.modeInitial.acMode = data.acMode;

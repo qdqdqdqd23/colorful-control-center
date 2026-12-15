@@ -19,7 +19,7 @@ impl Change {
     }
 }
 impl Plan {
-    pub fn prepare(hal: &Hal, values: &Values, profile_fan: Option<FanTarget>) -> Result<Self> {
+    pub fn prepare(hal: &Hal, values: &Values, profile_fan: Option<u8>) -> Result<Self> {
         values.validate()?;
         hal.with_dchu(|io| super::super::support::ensure(io))?;
         let driver = active_driver(hal)?;
@@ -30,15 +30,10 @@ impl Plan {
         if command & 0x40 != 0 && (profile_fan.is_some() || command != current.core.command) {
             let fan = match profile_fan {
                 Some(fan) => fan,
-                None if fanctl::software::active(hal)? => FanTarget::Software,
                 None if current.fan == Some(FAN_MODE_NOISELESS) && fan == Some(FAN_MODE_AUTO) => {
-                    FanTarget::Firmware(FAN_MODE_AUTO)
+                    FAN_MODE_AUTO
                 }
-                None => FanTarget::Firmware(
-                    current
-                        .fan
-                        .ok_or_else(|| anyhow!("无法确认开启风扇加速前的风扇档位"))?,
-                ),
+                None => current.fan.ok_or_else(|| anyhow!("无法确认开启风扇加速前的风扇档位"))?,
             };
             validate_active_fan(true, fan)?;
         }
@@ -83,12 +78,7 @@ impl Plan {
             .transpose()?;
         if send && fan.is_none() && target.command & 0x40 != 0 {
             if let Some(source) = &checkpoint {
-                let actual = if source.software_curves().is_some() {
-                    FanTarget::Software
-                } else {
-                    FanTarget::Firmware(source.mode())
-                };
-                validate_active_fan(true, actual)?;
+                validate_active_fan(true, source.mode())?;
             }
         }
         review_revision(hal, &current.revision, checkpoint.is_some())?;
@@ -105,7 +95,7 @@ impl Plan {
     pub(crate) fn target_fan_mode(&self) -> Option<u8> {
         self.fan.and_then(|fan| fan.mode())
     }
-    pub fn execute(&self, hal: &Hal, resume_software: bool, change: &mut Change) -> Result<()> {
+    pub fn execute(&self, hal: &Hal, change: &mut Change) -> Result<()> {
         review_revision(hal, &self.revision, self.before.fan.is_some())?;
         if self.target == self.before.core && self.fan.is_none() {
             return Ok(());
@@ -122,7 +112,7 @@ impl Plan {
             }
         }
         let previous_baseline = self.before.remember(hal)?;
-        if let Err(error) = self.apply(hal, resume_software, change) {
+        if let Err(error) = self.apply(hal, change) {
             if !change.dirty() {
                 hal.recovery()?.oem_mode = previous_baseline;
                 return Err(error);
@@ -135,14 +125,9 @@ impl Plan {
         }
         Ok(())
     }
-    fn apply(&self, hal: &Hal, resume_software: bool, change: &mut Change) -> Result<()> {
+    fn apply(&self, hal: &Hal, change: &mut Change) -> Result<()> {
         let send = self.target.command != self.before.core.command;
         let source = self.before.fan.as_ref();
-        let software = source.and_then(fanctl::FanCheckpoint::software_curves);
-        if software.is_some() {
-            change.fan = true;
-            fanctl::software::stop_safely(hal)?;
-        }
         let handoff = send
             && self.fan.is_some()
             && self.target.command & 0x40 != 0
@@ -165,9 +150,6 @@ impl Plan {
             }
         } else if let Some(source) = source {
             fanctl::preserve_after_mode_command(hal, self.target.mode, source)?;
-        }
-        if let Some(curves) = software.filter(|_| resume_software) {
-            fanctl::software::apply(hal, curves)?;
         }
         if self.before.fan.is_some() {
             hal.with_dchu(|io| {
@@ -200,7 +182,7 @@ impl Plan {
             let result = (|| {
                 if change.command {
                     change.fan = true;
-                    prepare_option_recovery(hal, before)?;
+                    prepare_recovery(hal, before, &mut change.fan)?;
                 }
                 hal.with_dchu(|io| recover_options(io, before, change.command))
             })();
@@ -214,7 +196,7 @@ impl Plan {
         }
         if change.fan && restore_fan {
             if let Some(fan) = &self.before.fan {
-                match restore_option_fan(hal, before.mode, fan) {
+                match fanctl::preserve_after_mode_command(hal, before.mode, fan) {
                     Ok(()) => change.fan = false,
                     Err(error) => errors.push(format!("关联风扇：{error:#}")),
                 }
@@ -241,16 +223,6 @@ fn fan_checkpoint(
         );
     }
     Ok(checkpoint)
-}
-
-fn restore_option_fan(hal: &Hal, power_mode: u8, source: &fanctl::FanCheckpoint) -> Result<()> {
-    fanctl::ensure_manual_allowed(hal)?;
-    fanctl::software::stop_safely(hal)?;
-    fanctl::preserve_after_mode_command(hal, power_mode, source)?;
-    if let Some(curves) = source.software_curves() {
-        fanctl::software::apply(hal, curves)?;
-    }
-    Ok(())
 }
 
 fn check_recover_mode(io: &impl ModeIo, before: CoreSnapshot) -> Result<()> {
@@ -284,13 +256,6 @@ pub(super) fn write_target(
         bail!("性能选项命令或保存值回读不一致");
     }
     Ok(())
-}
-
-fn prepare_option_recovery(hal: &Hal, before: CoreSnapshot) -> Result<()> {
-    if before.command & 0x40 == 0 && fanctl::software::active(hal)? {
-        fanctl::software::stop_safely(hal)?;
-    }
-    prepare_recovery(hal, before, &mut false)
 }
 
 fn recover_options(io: &impl ModeIo, before: CoreSnapshot, send: bool) -> Result<()> {
@@ -339,13 +304,13 @@ pub(in crate::powerctl::mode) fn restore_options_snapshot(
         fanctl::ensure_manual_allowed(hal)?;
     }
     if send {
-        prepare_option_recovery(hal, before.core)?;
+        prepare_recovery(hal, before.core, &mut false)?;
     }
     let options = hal.with_dchu(|io| recover_options(io, before.core, send));
     let fan = before
         .fan
         .as_ref()
-        .map(|source| restore_option_fan(hal, before.core.mode, source))
+        .map(|source| fanctl::preserve_after_mode_command(hal, before.core.mode, source))
         .transpose();
     match (options, fan) {
         (Err(error), Err(fan)) => bail!("性能选项：{error:#}；关联风扇：{fan:#}"),
@@ -354,36 +319,23 @@ pub(in crate::powerctl::mode) fn restore_options_snapshot(
     }
 }
 
-#[derive(Clone, Copy)]
-pub(crate) enum FanTarget {
-    Firmware(u8),
-    Software,
-}
-pub(crate) fn ensure_fan_allowed(hal: &Hal, fan: FanTarget) -> Result<()> {
+pub(crate) fn ensure_fan_allowed(hal: &Hal, fan: u8) -> Result<()> {
     hal.with_dchu(|io| ensure_fan_allowed_on(io, fan))
 }
 
-pub(crate) fn ensure_fan_allowed_on(io: &impl ModeIo, fan: FanTarget) -> Result<()> {
-    if matches!(
-        fan,
-        FanTarget::Firmware(FAN_MODE_CUSTOM | FAN_MODE_NOISELESS) | FanTarget::Software
-    ) {
+pub(crate) fn ensure_fan_allowed_on(io: &impl ModeIo, fan: u8) -> Result<()> {
+    if matches!(fan, FAN_MODE_CUSTOM | FAN_MODE_NOISELESS) {
         validate_active_fan(turbo_enabled(io, current_mode(io)?)?, fan)?;
     }
     Ok(())
 }
 
-pub(crate) fn validate_active_fan(turbo: bool, fan: FanTarget) -> Result<()> {
-    if turbo && matches!(fan, FanTarget::Firmware(FAN_MODE_NOISELESS)) {
+pub(crate) fn validate_active_fan(turbo: bool, fan: u8) -> Result<()> {
+    if turbo && fan == FAN_MODE_NOISELESS {
         bail!("风扇加速与{NOISELESS_FAN_LABEL}不能同时开启");
     }
-    if turbo
-        && matches!(
-            fan,
-            FanTarget::Firmware(FAN_MODE_CUSTOM) | FanTarget::Software
-        )
-    {
-        bail!("风扇加速不能与自定义固件风扇曲线或软件风扇曲线同时启用");
+    if turbo && fan == FAN_MODE_CUSTOM {
+        bail!("风扇加速不能与自定义固件风扇曲线同时启用");
     }
     Ok(())
 }

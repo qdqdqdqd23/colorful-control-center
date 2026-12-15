@@ -53,10 +53,7 @@ pub fn setup() -> (Controller, Hal, Arc<Memory>) {
         unexpected: vec![],
     })));
     CURRENT.set(Some(memory.clone()));
-    let mut hal = Hal::test_instance(
-        Dchu::test_io(packet, read_settings, send, write_settings),
-        None,
-    );
+    let mut hal = Hal::test_instance(Dchu::test_io(packet, read_settings, send, write_settings));
     hal.system_power = memory.clone();
     let report = memory.clone();
     hal.test_screen_brightness = Some(Arc::new(move || report.panel()));

@@ -5,7 +5,7 @@ export function profileNodeStages(target, settings) {
   const gpu = target.gpu;
   if (gpu?.status !== "ready" || !gpu.value.node) return null;
   const before = structuredClone(gpu.value.node), explicit = settings.gpuPower?.values;
-  const needsGpu = settings.gpu !== null || settings.fanSoftwareCurves !== null;
+  const needsGpu = settings.gpu !== null;
   if (needsGpu && explicit?.enabled === false) throw new Error("GPU目标需要最终保持独显开启");
   let current = structuredClone(before);
   const step = wanted => {

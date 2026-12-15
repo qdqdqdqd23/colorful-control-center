@@ -8,11 +8,6 @@ publish = false
 [workspace]
 
 [[bin]]
-name = "watchdog-fixture"
-path = "src/bin/watchdog-fixture.rs"
-test = false
-
-[[bin]]
 name = "owned-process-fixture"
 path = "src/bin/owned-process-fixture.rs"
 test = false
@@ -20,11 +15,6 @@ test = false
 [[bin]]
 name = "storage-fixture"
 path = "src/bin/storage-fixture.rs"
-test = false
-
-[[bin]]
-name = "fan-safety-fixture"
-path = "src/bin/fan-safety-fixture.rs"
 test = false
 
 [[bin]]
@@ -64,8 +54,8 @@ tempfile = "3.27.0"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 roxmltree = "0.20.0"
-windows = { version = "0.62.2", features = ["Win32_Devices_FunctionDiscovery", "Win32_Foundation", "Win32_Media_Audio", "Win32_Media_Audio_Endpoints", "Win32_System_Com", "Win32_System_Com_StructuredStorage", "Win32_System_Variant", "Win32_System_Ole", "Win32_System_Rpc", "Win32_System_Wmi", "Win32_UI_Shell_PropertiesSystem"] }
+windows = { version = "0.62.2", features = ["Devices_Power", "Foundation", "System_Power", "Win32_Devices_FunctionDiscovery", "Win32_Foundation", "Win32_Media_Audio", "Win32_Media_Audio_Endpoints", "Win32_System_Com", "Win32_System_Com_StructuredStorage", "Win32_System_Variant", "Win32_System_Ole", "Win32_System_Rpc", "Win32_System_Wmi", "Win32_UI_Shell_PropertiesSystem"] }
 ccc-core = { path = "../../crates/ccc-core" }
 sha2 = "0.10"
 nvml-wrapper = "0.13.0"
-windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_Globalization", "Win32_Graphics_Gdi", "Win32_Security", "Win32_Storage_FileSystem", "Win32_Storage_Packaging_Appx", "Win32_System_LibraryLoader", "Win32_System_IO", "Win32_System_Registry", "Win32_System_Power", "Win32_System_Shutdown", "Win32_System_Performance", "Win32_System_Com", "Win32_System_Threading", "Win32_System_RemoteDesktop", "Win32_System_JobObjects", "Win32_System_SystemInformation", "Win32_System_WindowsProgramming", "Win32_System_EventLog", "Win32_System_Services", "Win32_System_Diagnostics_ToolHelp", "Win32_Devices_DeviceAndDriverInstallation", "Win32_Devices_HumanInterfaceDevice", "Win32_Devices_Properties", "Win32_UI_Shell", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_WindowsAndMessaging"] }
+windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_Globalization", "Win32_Graphics_Gdi", "Win32_Security", "Win32_Storage_FileSystem", "Win32_Storage_Packaging_Appx", "Win32_System_LibraryLoader", "Win32_System_IO", "Win32_System_Registry", "Win32_System_Power", "Win32_System_Shutdown", "Win32_System_Performance", "Win32_System_Com", "Win32_System_Threading", "Win32_System_RemoteDesktop", "Win32_System_JobObjects", "Win32_System_SystemInformation", "Win32_System_WindowsProgramming", "Win32_System_EventLog", "Win32_System_Services", "Win32_System_Diagnostics_ToolHelp", "Win32_Devices_Display", "Win32_Devices_DeviceAndDriverInstallation", "Win32_Devices_HumanInterfaceDevice", "Win32_Devices_Properties", "Win32_UI_Shell", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_WindowsAndMessaging"] }

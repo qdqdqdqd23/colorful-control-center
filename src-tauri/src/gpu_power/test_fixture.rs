@@ -169,8 +169,5 @@ pub(crate) fn hal() -> Hal {
     unsafe extern "system" fn write(_: i32, _: i32, _: i32, _: *const u8) -> i32 {
         0
     }
-    Hal::test_instance(
-        crate::hal::oem_dchu::Dchu::test_io(buffer, read, set, write),
-        None,
-    )
+    Hal::test_instance(crate::hal::oem_dchu::Dchu::test_io(buffer, read, set, write))
 }

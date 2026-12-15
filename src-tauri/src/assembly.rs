@@ -19,8 +19,6 @@ pub(super) fn setup(app: &tauri::AppHandle) -> Result<()> {
     let profile_policy = dir.join("power-profile-policy.json");
     let windows_rules = dir.join("windows-power-rules.json");
     let mut hal = Hal::new();
-    hal.applied_rpm_path = Some(dir.join(fanctl::rpm::RECORD_NAME));
-    hal.bind_software_fan_record(dir.join(crate::hal::SOFTWARE_FAN_RECORD_NAME));
     hal.bind_calibration_record(dir.join(battery::calibration::RECORD_NAME));
     hal.bind_automatic_mode_record(dir.join(powerctl::mode::supply::RECORD_NAME));
     hal.bind_windows_rules_record(windows_rules.clone());

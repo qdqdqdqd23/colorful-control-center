@@ -2,6 +2,8 @@
 
 Status: implemented
 
+> 2026-12-15 历史范围说明：软件风扇、软件会话、独立风扇监护及相关字段已移除；现行契约见 implemented/architecture/2026-12-15-fan-single-source-refactor.md。
+
 ## 问题
 
 原托盘与窗口共用事件线程，退出在事件循环末尾同步等待硬件与监听线程。正在应用的档案释放 HAL 锁后，独显和网卡授权会话仍有提交或补偿工作。

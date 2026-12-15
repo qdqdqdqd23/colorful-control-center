@@ -1,6 +1,6 @@
 export function profileFields() {
   return {
-    performance: ["oemPowerMode", "performanceOptions", "fanMode", "fanOffsetPct", "fanSoftwareCurves", "fanRpmCurves", "fanCurves",
+    performance: ["oemPowerMode", "performanceOptions", "fanMode", "fanOffsetPct", "fanRpmCurves", "fanCurves",
       "pl1W", "pl2W", "coreOffsetMv", "gtOffsetMv", "runtimeCpu", "gpu"],
     display: ["display", "gpuPower", "graphicsMode"],
     lighting: ["lightBar", "multiZoneLighting", "keyboardLighting", "lightingOptions", "perkeyLighting"],
@@ -18,7 +18,7 @@ export function validateProfileFanOffset(settings) {
   if (pct == null) return;
   if (!Number.isInteger(pct) || pct < 0 || pct > 100) throw new Error("风扇加速偏移范围为 0–100%");
   const finalMode = settings.fanMode ?? (settings.fanCurves || settings.fanRpmCurves ? 6 : null);
-  if (finalMode != null && ![0, 8].includes(finalMode) || settings.fanSoftwareCurves) {
+  if (finalMode != null && ![0, 8].includes(finalMode)) {
     throw new Error("风扇加速偏移只能与自动或寂静风扇模式组合");
   }
 }
@@ -34,10 +34,10 @@ export function captureProfileDevices(data, groups, forComparison = false) {
     const { current, currentMode } = data.performanceOptions;
     const saved = { pl1W, pl2W, coreOffsetMv, gtOffsetMv, oemPowerMode: currentMode };
     const fan = fanProfile(data);
-    if (!forComparison && !fan.software && fan.selectedMode === 6 && fan.curveReadError) throw new Error(fan.curveReadError);
-    const fanMode = !fan.software && (forComparison || fan.availableModes.includes(fan.selectedMode)) ? fan.selectedMode : null;
-    const captureFanCurve = !fan.software && fan.customSupported && !fan.curveReadError && (forComparison || fanMode === 6 && !fan.customBlockedReason);
-    Object.assign(settings, saved, { fanMode, fanSoftwareCurves: data.fan.software,
+    if (!forComparison && fan.selectedMode === 6 && fan.curveReadError) throw new Error(fan.curveReadError);
+    const fanMode = forComparison || fan.availableModes.includes(fan.selectedMode) ? fan.selectedMode : null;
+    const captureFanCurve = fan.customSupported && !fan.curveReadError && (forComparison || fanMode === 6 && !fan.customBlockedReason);
+    Object.assign(settings, saved, { fanMode,
       performanceOptions: Object.values(current).some(value => value !== null) ? current : null,
       gpu: data.gpu.available ? { coreOffsetMhz: data.gpu.coreOffsetMhz, memOffsetMhz: data.gpu.memOffsetMhz } : null });
     if (fanMode != null && !fan.offsetBlockedReason && fan.offsetPct != null) settings.fanOffsetPct = fan.offsetPct;
@@ -48,7 +48,7 @@ export function captureProfileDevices(data, groups, forComparison = false) {
       fan.fans.filter(item => item.present).map(({ id, t1, d1Pct, t2, d2Pct, t3, d3Pct, t4 }) =>
         [id, { t1, ...(d1Pct >= 20 ? { d1Pct } : {}), t2, d2Pct, t3, d3Pct, t4 }]));
     if (captureFanCurve && fan.curveKind === "rpmTable") settings.fanRpmCurves = Object.fromEntries(
-      fan.rpmFans.map(item => [item.id, item.points]));
+      fan.rpmFans.map(({ id, maximumRpm, points }) => [id, { maximumRpm, points: structuredClone(points) }]));
   }
   if (groups.includes("display")) {
     if (data.display.pending) throw new Error("先结束当前显示试用");

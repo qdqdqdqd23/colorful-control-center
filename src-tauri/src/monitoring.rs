@@ -250,13 +250,7 @@ impl Worker {
             } else {
                 DisplayScope::Window
             };
-            let mut snapshot = hal.display_snapshot(&mut self.sampling, now, scope);
-            if scope == DisplayScope::Window {
-                let safety = hal.safety_status();
-                if safety != crate::hal::SOFTWARE_FAN_IDLE_STATUS && safety != "监护中" {
-                    snapshot.warnings.push(safety);
-                }
-            }
+            let snapshot = hal.display_snapshot(&mut self.sampling, now, scope);
             self.history.record_hardware(snapshot);
             self.last_hardware = Some(now);
             self.hardware_at = next_sample_deadline(self.hardware_at, Instant::now(), interval);

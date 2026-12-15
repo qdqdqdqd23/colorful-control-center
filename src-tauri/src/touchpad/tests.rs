@@ -81,10 +81,7 @@ fn test_hal() -> Hal {
     unsafe extern "system" fn save(_: i32, _: i32, _: i32, _: *const u8) -> i32 {
         0
     }
-    Hal::test_instance(
-        crate::hal::oem_dchu::Dchu::test_io(get, read, set, save),
-        None,
-    )
+    Hal::test_instance(crate::hal::oem_dchu::Dchu::test_io(get, read, set, save))
 }
 fn setup(saved: u8) -> (Hal, Controller, Arc<Memory>) {
     let io = Memory::new(saved);

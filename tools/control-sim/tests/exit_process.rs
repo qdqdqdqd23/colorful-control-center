@@ -6,7 +6,7 @@ mod lifecycle;
 mod native;
 
 use lifecycle::Lifecycle;
-use native::{Action, Tray};
+use native::{Action, Controls, MenuData, Tray};
 use std::{
     fs,
     path::{Path, PathBuf},
@@ -34,7 +34,10 @@ fn deadline_worker() {
 }
 
 fn request(budget: Duration) {
-    LIFECYCLE.request(|| deadline::arm_or_terminate(DEADLINE.get(), budget));
+    let _ = LIFECYCLE.request(|| {
+        deadline::arm_or_terminate(DEADLINE.get(), budget);
+        Ok::<(), std::convert::Infallible>(())
+    });
 }
 
 #[test]
@@ -107,10 +110,16 @@ fn native_close(output: &Path, block_main: bool) {
             Action::Profile(name) => panic!("夹具意外收到档案 {name}"),
             _ => panic!("退出夹具收到其他托盘操作"),
         },
+        || MenuData {
+            controls: Controls {
+                presets: Err("隔离预设状态".into()),
+                fans: Err("隔离风扇状态".into()),
+            },
+            profiles: Some(vec!["隔离档案".into()]),
+        },
         || LIFECYCLE.closing(),
     )
     .unwrap();
-    tray.set_profiles(Some(vec!["隔离档案".into()]));
     assert_ne!(
         unsafe { PostMessageW(tray.window(), WM_ENDSESSION, 1, 0) },
         0
@@ -202,7 +211,7 @@ fn independent_native_thread_starts_exit_with_a_blocked_main_thread() {
 fn lifecycle_rejects_new_operations_and_returns_completed_code() {
     let local = Lifecycle::new();
     assert_eq!(local.exit_code(), None);
-    local.request(|| {});
+    assert_eq!(local.request::<()>(|| Ok(())), Ok(true));
     assert!(local.closing());
     assert!(local.enter().is_none());
     local.complete(1);

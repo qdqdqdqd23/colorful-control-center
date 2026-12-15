@@ -13,7 +13,6 @@ export function ProfileGraphicsModePreview({ target, review }: { target: Profile
   return <Surface as="section" variant="group" className="ccc-profile-device" aria-label="档案显卡模式">
     <div className="ccc-profile-values"><h3 className="ccc-icon-title"><Icon name="gpu" />显卡模式</h3><strong>{mode(target.mode)}</strong>
       {(changes || pending) && <span className="ccc-control-caption is-warn">需重启生效 · 单独确认重启</span>}
-      {changes && review.softwareFanRunning && <p className="ccc-control-caption">发送时短暂释放软件风扇，随后恢复本次曲线。</p>}
       {previous?.verification === "uncertain" && <p className="ccc-control-error">此前选择未确认，请先恢复。</p>}
     </div>
     <FactList compact facts={[

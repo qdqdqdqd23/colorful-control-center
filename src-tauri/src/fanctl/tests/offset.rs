@@ -1,14 +1,6 @@
 use super::{hal, wire};
 use crate::fanctl::{self, FAN_MODE_AUTO, FAN_MODE_NOISELESS, OffsetSource};
-mod response;
-
-fn adjust(
-    hal: &crate::hal::Hal,
-    expected: OffsetSource,
-    pct: u32,
-) -> anyhow::Result<fanctl::OffsetResult> {
-    fanctl::set_manual_offset(hal, expected, pct, None, || false)
-}
+use fanctl::set_manual_offset as adjust;
 
 fn source(mode: u8, slot: Option<usize>, offset_pct: u8) -> OffsetSource {
     OffsetSource {
@@ -91,9 +83,7 @@ fn noiseless_fan_offset_only_updates_the_offset_and_its_slot() {
 }
 
 #[test]
-fn manual_offset_rechecks_mode_capability_and_software_before_any_write() {
-    use ccc_core::fan::{CurvePoint, FanCurve};
-
+fn manual_offset_rechecks_mode_and_capability_before_any_write() {
     let hal = hal();
     let _gate = hal.begin_write().unwrap();
     let expected = wire(|w| {
@@ -125,29 +115,6 @@ fn manual_offset_rechecks_mode_capability_and_software_before_any_write() {
             .to_string()
             .contains("机型不支持")
     );
-    wire(|w| w.pages[7][11] = 0);
-    let curve = FanCurve {
-        points: vec![
-            CurvePoint {
-                temp_c: 50.0,
-                duty_pct: 30.0,
-            },
-            CurvePoint {
-                temp_c: 95.0,
-                duty_pct: 100.0,
-            },
-        ],
-        hysteresis_c: 2.0,
-        ramp_pct_per_s: 20.0,
-    };
-    fanctl::software::inject_test_session(&hal, [("cpu".into(), curve)].into()).unwrap();
-    assert!(
-        adjust(&hal, source(FAN_MODE_NOISELESS, None, 0), 50)
-            .unwrap_err()
-            .to_string()
-            .contains("软件接管")
-    );
-    assert!(fanctl::software::read(&hal).unwrap().is_some());
     wire(|w| {
         assert!(w.writes.is_empty());
         assert_eq!(w.pages[4], expected);
@@ -337,12 +304,12 @@ fn quiet_offset_rejects_a_stale_value_before_touching_firmware() {
 }
 
 #[test]
-fn unchanged_tach_restores_each_source_offset_in_both_adjustable_modes() {
+fn both_adjustable_modes_commit_increases_and_decreases_without_tach_or_mode_commands() {
     use ccc_core::fan::{oem_duty_byte, oem_fan_mode_bits};
 
     for mode in [FAN_MODE_AUTO, FAN_MODE_NOISELESS] {
         let bits = oem_fan_mode_bits(mode).unwrap();
-        for (from, saved, to) in [(0u8, 0, 30u8), (20, 20, 40), (37, 25, 61), (99, 99, 100)] {
+        for (from, saved, to) in [(0u8, 0, 30u8), (20, 20, 40), (37, 25, 61), (99, 99, 100), (100, 90, 0)] {
             let hal = hal();
             performance_quiet();
             let raw = oem_duty_byte(f64::from(from));
@@ -354,26 +321,14 @@ fn unchanged_tach_restores_each_source_offset_in_both_adjustable_modes() {
                 w.offset_raw = raw;
                 w.pages[4][7] = saved;
                 w.pages[4][76] = saved;
-                w.fixed_tach = [Some(459); 2];
             });
             let _gate = hal.begin_write().unwrap();
-            let result = adjust(&hal, source(mode, Some(2), from), u32::from(to)).unwrap();
-            let fanctl::OffsetResult::Unreached {
-                message,
-                can_try_mode,
-            } = result
-            else {
-                panic!("档位 {mode} 的 {from}% → {to}% 未提速却报告成功");
-            };
-            assert!(message.contains("RPM") && message.contains("已恢复") && can_try_mode);
+            adjust(&hal, source(mode, Some(2), from), u32::from(to)).unwrap();
             wire(|w| {
-                assert_eq!((w.fan_mode_bits, w.offset_raw), (bits, raw));
-                assert_eq!((w.pages[4][7], w.pages[4][76]), (saved, saved));
-                assert_eq!(w.settings_writes, 0);
-                assert_eq!(
-                    w.writes,
-                    [(121, vec![target, 0, 0, 14]), (121, vec![raw, 0, 0, 14])]
-                );
+                assert_eq!((w.fan_mode_bits, w.offset_raw), (bits, target));
+                assert_eq!((w.pages[4][7], w.pages[4][76]), (to, to));
+                assert_eq!(w.sensor_reads, 0);
+                assert_eq!(w.writes, [(121, vec![target, 0, 0, 14])]);
             });
         }
     }

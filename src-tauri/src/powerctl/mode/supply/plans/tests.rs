@@ -67,7 +67,7 @@ impl PowerAccess for Memory {
 fn snapshot() -> StoredModeSnapshot {
     serde_json::from_value(serde_json::json!({
         "core":{"mode":2,"command":2,"preferences":[0,0],"acMode":null},
-        "fan":{"software":null,"curveTable":null,"rpmPairs":null,"fields":[{"offset":5,"data":[0]},{"offset":7,"data":[0]}],"mode":0,"offsetRaw":0},
+        "fan":{"curveTable":null,"rpmPairs":null,"fields":[{"offset":5,"data":[0]},{"offset":7,"data":[0]}],"mode":0,"offsetRaw":0},
         "system":{"active":format!("{:032x}", SCHEMES[0]),"aspm":{"381b4222f69441f09685ff5bb260df2e":[0,1]}},"energy":{"hardwarePState":true,"energyStar":null}
     })).unwrap()
 }
@@ -103,7 +103,6 @@ fn fixture() -> (Memory, Review, StoredModeSnapshot) {
         resume_ac: Some(target.clone()),
         resume_battery: Some(target.clone()),
         targets: vec![target],
-        software_fan_active: false,
         current_energy: crate::powerctl::mode::energy::State {
             hardware_p_state: true,
             energy_star: None,

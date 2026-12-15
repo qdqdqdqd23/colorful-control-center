@@ -7,7 +7,6 @@ pub(super) fn transact(
     settings: &ProfileSettings,
     review: ModeReview<'_>,
 ) -> Result<Outcome> {
-    check_background_software(hal, settings, review)?;
     let mut devices = devices.scopes(hal, gpu)?;
     let mut initial = if settings.perkey_lighting.is_some()
         || settings.keymap.is_some()

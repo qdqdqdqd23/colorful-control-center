@@ -2,6 +2,8 @@
 
 Status: implemented
 
+> 2026-12-15 历史范围说明：软件风扇、软件会话、独立风扇监护及相关字段已移除；现行契约见 implemented/architecture/2026-12-15-fan-single-source-refactor.md。
+
 ## 问题
 
 用户要求从控制中心移除风扇除尘模块和功能。现有实现还接入档案、原厂事件和原生命令，只删除卡片会留下执行入口。

@@ -104,9 +104,9 @@ impl Controller {
         let result = {
             let _gate = hal.begin_write()?;
             let mut touched = false;
-            let result = scope.execute(hal, &plan, &mut touched, false);
+            let result = scope.execute(hal, &plan, &mut touched);
             if !restoring && result.is_err() && touched {
-                let recovery = scope.rollback(hal, &plan, &mut touched, false);
+                let recovery = scope.rollback(hal, &plan, &mut touched);
                 scope::combine(result, recovery, "LAN本次补偿")
             } else {
                 result

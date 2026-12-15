@@ -8,9 +8,6 @@ pub(crate) mod beep_audio;
 mod cpu_package_power;
 mod cpu_utility;
 pub(crate) mod event_log;
-mod fan_guard;
-mod fan_safety;
-pub(crate) use fan_safety::RECORD_NAME as SOFTWARE_FAN_RECORD_NAME;
 pub mod firmware;
 pub mod key_events;
 pub mod key_filter;
@@ -53,8 +50,6 @@ use std::sync::{
     atomic::{AtomicBool, AtomicU64, Ordering},
 };
 
-pub(crate) const SOFTWARE_FAN_IDLE_STATUS: &str = "软件风扇曲线未运行";
-
 #[derive(Clone, Serialize, Debug, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct NvidiaSnapshot {
@@ -95,7 +90,6 @@ pub struct Recovery {
 }
 
 pub struct Hal {
-    pub(crate) applied_rpm_path: Option<std::path::PathBuf>,
     calibration_record: Option<std::path::PathBuf>,
     automatic_mode_record: Option<std::path::PathBuf>,
     windows_rules_record: Option<std::path::PathBuf>,
@@ -122,20 +116,9 @@ pub struct Hal {
     nvidia: Mutex<nvidia::Provider>,
     nvidia_suspended: AtomicBool,
     recovery: Mutex<Recovery>,
-    fan_guard: Mutex<Option<crate::watchdog::Watchdog>>,
-    #[cfg(test)]
-    pub(crate) test_fan_guard:
-        Option<std::sync::Arc<dyn Fn() -> Result<crate::watchdog::Watchdog> + Send + Sync>>,
-    #[cfg(test)]
-    pub(crate) test_fan_control: Option<firmware::ReadDirectControl>,
-    safety: Mutex<String>,
     mutation: std::sync::Arc<Mutex<()>>,
     // Published by the budget transaction before releasing the shared mutation lock.
     pub(crate) budget_cpu_fields: AtomicU64,
-    fan_recovery_needed: AtomicBool,
-    software_fan_safety: Mutex<fan_safety::journal::Journal>,
-    pub(crate) software_fan: Mutex<Option<crate::fanctl::software::Session>>,
-    pub(crate) software_progress: Mutex<Option<std::time::Instant>>,
     pub(crate) reviewed_dsdt: bool,
 }
 
@@ -145,7 +128,6 @@ impl Hal {
             .map_err(|e| log::warn!("[hal] DCHU: {e:#}"))
             .ok();
         Self {
-            applied_rpm_path: None,
             calibration_record: None,
             automatic_mode_record: None,
             windows_rules_record: None,
@@ -171,16 +153,6 @@ impl Hal {
             recovery: Mutex::new(Recovery::default()),
             mutation: std::sync::Arc::new(Mutex::new(())),
             budget_cpu_fields: AtomicU64::new(0),
-            fan_guard: Mutex::new(None),
-            #[cfg(test)]
-            test_fan_guard: None,
-            #[cfg(test)]
-            test_fan_control: None,
-            safety: Mutex::new(SOFTWARE_FAN_IDLE_STATUS.into()),
-            fan_recovery_needed: AtomicBool::new(false),
-            software_fan_safety: Mutex::new(fan_safety::journal::Journal::default()),
-            software_fan: Mutex::new(None),
-            software_progress: Mutex::new(None),
             reviewed_dsdt: firmware::reviewed_dsdt(),
         }
     }
@@ -236,12 +208,8 @@ impl Hal {
 
     #[cfg(test)]
     #[allow(dead_code)] // 隔离集成测试复用；原生 lib 测试不构造此实例。
-    pub(crate) fn test_instance(
-        dchu: oem_dchu::Dchu,
-        guard: Option<crate::watchdog::Watchdog>,
-    ) -> Self {
+    pub(crate) fn test_instance(dchu: oem_dchu::Dchu) -> Self {
         Self {
-            applied_rpm_path: None,
             calibration_record: None,
             automatic_mode_record: None,
             windows_rules_record: None,
@@ -260,16 +228,8 @@ impl Hal {
             nvidia: Mutex::default(),
             nvidia_suspended: AtomicBool::new(false),
             recovery: Mutex::new(Recovery::default()),
-            fan_guard: Mutex::new(guard),
-            test_fan_guard: None,
-            test_fan_control: None,
-            safety: Mutex::new(SOFTWARE_FAN_IDLE_STATUS.into()),
             mutation: std::sync::Arc::new(Mutex::new(())),
             budget_cpu_fields: AtomicU64::new(0),
-            fan_recovery_needed: AtomicBool::new(false),
-            software_fan_safety: Mutex::new(fan_safety::journal::Journal::default()),
-            software_fan: Mutex::new(None),
-            software_progress: Mutex::new(None),
             reviewed_dsdt: true,
         }
     }
@@ -293,23 +253,6 @@ impl Hal {
 
     pub(crate) fn open_msr(&self) -> Result<msr::MsrIo> {
         msr::MsrIo::open(self)
-    }
-
-    pub(crate) fn request_fan_recovery(&self) -> Result<()> {
-        self.fan_recovery_needed.store(true, Ordering::SeqCst);
-        self.software_progress
-            .lock()
-            .map_err(|_| anyhow!("软件曲线进度异常"))?
-            .take();
-        if let Some(client) = self
-            .fan_guard
-            .lock()
-            .map_err(|_| anyhow!("风扇监护状态异常"))?
-            .as_mut()
-        {
-            client.stop_heartbeats();
-        }
-        Ok(())
     }
 
     pub fn recovery(&self) -> Result<MutexGuard<'_, Recovery>> {
@@ -361,10 +304,6 @@ impl Hal {
         if self.nvidia_suspended.swap(suspended, Ordering::SeqCst) != suspended {
             *guard = nvidia::Provider::default();
         }
-        Ok(())
-    }
-    pub(crate) fn set_safety_status(&self, value: String) -> Result<()> {
-        *self.safety.lock().map_err(|_| anyhow!("监护状态不可用"))? = value;
         Ok(())
     }
 }

@@ -2,6 +2,8 @@
 
 Status: implemented
 
+> 2026-12-15 历史范围说明：软件风扇、软件会话、独立风扇监护及相关字段已移除；现行契约见 implemented/architecture/2026-12-15-fan-single-source-refactor.md。
+
 ## 问题
 
 当前档案只将 PL/电压写入 page6，无法实现已在控制台提供的即时 MSR 调校。只追加写入而不预检和恢复，会使后续 GPU/风扇失败时留下 CPU 参数。保存值与实际值含义不同，不能改变已有档案字段的解释。

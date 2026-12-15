@@ -15,7 +15,6 @@ pub(crate) struct Scope<'a> {
     owner: &'a Controller,
     _lock: MutexGuard<'a, ()>,
     prepared: Option<Prepared>,
-    paused: Option<ccc_core::software_fan::Curves>,
     authorization_checked: bool,
 }
 impl Controller {
@@ -27,7 +26,6 @@ impl Controller {
                 .lock()
                 .map_err(|_| anyhow!("LAN控制状态异常"))?,
             prepared: None,
-            paused: None,
             authorization_checked: false,
         })
     }
@@ -44,13 +42,6 @@ impl Scope<'_> {
         let revision = model::revision(&frame, &record)?;
         Ok((frame, record, revision))
     }
-    fn available(&self, hal: &Hal, allow_software: bool) -> Result<()> {
-        hal.ensure_mode_change_allowed()?;
-        if !allow_software && crate::fanctl::software::active(hal)? {
-            bail!("请先确认风扇已退出软件调速，再请求网络策略系统授权");
-        }
-        Ok(())
-    }
     pub fn read(&self, hal: &Hal) -> Result<Profile> {
         let (frame, record, revision) = self.source(hal)?;
         Ok(Profile {
@@ -58,8 +49,8 @@ impl Scope<'_> {
             frame,
             initial: record.devices,
             last_error: record.last_error,
-            blocked_reason: self
-                .available(hal, false)
+            blocked_reason: hal
+                .ensure_mode_change_allowed()
                 .err()
                 .map(|error| format!("{error:#}")),
         })
@@ -90,7 +81,7 @@ impl Scope<'_> {
         request: &Request,
         restoring: bool,
     ) -> Result<Option<Plan>> {
-        self.available(hal, false)?;
+        hal.ensure_mode_change_allowed()?;
         let intent = if restoring {
             Intent::Restore {
                 expected_revision: request.expected_revision.clone(),
@@ -104,7 +95,7 @@ impl Scope<'_> {
         self.prepare(hal, intent)
     }
     pub fn prepare_profile(&self, hal: &Hal, target: &Target) -> Result<Option<Plan>> {
-        self.available(hal, true)?;
+        hal.ensure_mode_change_allowed()?;
         let (_, _, expected_revision) = self.source(hal)?;
         self.prepare(
             hal,
@@ -160,78 +151,47 @@ impl Scope<'_> {
         }
         Ok(&mut prepared.session)
     }
-    fn pause(&mut self, hal: &Hal, allow_software: bool) -> Result<()> {
-        if allow_software && crate::fanctl::software::active(hal)? {
-            if self.paused.is_none() {
-                self.paused = crate::fanctl::software::read(hal)?;
-            }
-            crate::fanctl::software::stop_safely(hal)?;
-        }
-        Ok(())
-    }
-    fn resume(&mut self, hal: &Hal) -> Result<()> {
-        if let Some(curves) = &self.paused {
-            crate::fanctl::software::apply(hal, curves)?;
-            self.paused = None;
-        }
-        Ok(())
-    }
     pub fn execute(
         &mut self,
         hal: &Hal,
         plan: &Plan,
         touched: &mut bool,
-        allow_software: bool,
     ) -> Result<()> {
         let (frame, record, revision) = self.source(hal)?;
         if revision != plan.operation.revision() {
             bail!("LAN授权期间预览、驱动或恢复记录已变化，未发送执行许可");
         }
         plan.operation.plans(&frame, &record)?;
-        self.available(hal, allow_software)?;
-        self.session(plan)?;
-        self.pause(hal, allow_software)?;
-        let result = (|| -> Result<()> {
-            let session = self.session(plan)?;
-            let result = session.execute();
-            *touched = session.dirty();
-            result?;
-            let (now, _, _) = self.source(hal)?;
-            for target in &plan.plans {
-                let device = now.device(&target.expected.identity.instance)?;
-                if device.identity != target.expected.identity
-                    || target
-                        .changes
-                        .iter()
-                        .any(|change| device.values[&change.field] != Some(change.target))
-                {
-                    bail!("LAN授权后回读不一致，请恢复初始字段");
-                }
+        hal.ensure_mode_change_allowed()?;
+        let session = self.session(plan)?;
+        let result = session.execute();
+        *touched = session.dirty();
+        result?;
+        let (now, _, _) = self.source(hal)?;
+        for target in &plan.plans {
+            let device = now.device(&target.expected.identity.instance)?;
+            if device.identity != target.expected.identity
+                || target.changes.iter().any(|change| device.values[&change.field] != Some(change.target))
+            {
+                bail!("LAN授权后回读不一致，请恢复初始字段");
             }
-            Ok(())
-        })();
-        combine(result, self.resume(hal), "恢复软件风扇")
+        }
+        Ok(())
     }
     pub fn rollback(
         &mut self,
         hal: &Hal,
         plan: &Plan,
         touched: &mut bool,
-        allow_software: bool,
     ) -> Result<()> {
         if !*touched {
             return Ok(());
         }
-        self.available(hal, allow_software)?;
-        self.session(plan)?;
-        self.pause(hal, allow_software)?;
-        let result = (|| {
-            let session = self.session(plan)?;
-            let result = session.rollback();
-            *touched = session.dirty();
-            result
-        })();
-        combine(result, self.resume(hal), "恢复软件风扇")
+        hal.ensure_mode_change_allowed()?;
+        let session = self.session(plan)?;
+        let result = session.rollback();
+        *touched = session.dirty();
+        result
     }
     pub fn finish(&mut self) -> Result<()> {
         self.prepared

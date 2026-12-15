@@ -15,8 +15,8 @@ export function previewProfileGpuPower(data, settings) {
   if (!before || before.problem !== (before.enabled ? 0 : 22)) throw new Error("独显实例不存在或存在故障");
   const changes = before.enabled !== values.enabled || before.automaticPowerOff !== values.automaticPowerOff;
   if (changes && !values.enabled && !before.canDisable) throw new Error("独显输出在使用中，不能关断");
-  if (!values.enabled && (settings.gpu || settings.fanSoftwareCurves)) throw new Error("独显关闭目标不能配置GPU偏移或软件曲线");
-  return { before: structuredClone(before), target: structuredClone(values), softwareFanRunning: data.fan.software !== null };
+  if (!values.enabled && settings.gpu) throw new Error("独显关闭目标不能配置GPU偏移");
+  return { before: structuredClone(before), target: structuredClone(values) };
 }
 export function applyProfileGpuPower(data, settings) {
   const review = previewProfileGpuPower(data, settings);
@@ -27,7 +27,6 @@ export function applyProfileGpuPower(data, settings) {
     if (data.gpuPowerFault) throw new Error(data.gpuPowerFault);
     Object.assign(current, review.target, { problem: review.target.enabled ? 0 : 22 });
   }
-  if (!review.target.enabled) data.fan.software = null;
   data.gpu.available = review.target.enabled && data.profileGpuDriverReady !== false;
   if (settings.gpu) {
     if (!data.gpu.available) throw new Error("开启后GPU驱动复核失败");
@@ -40,7 +39,7 @@ export function applyProfileGpuPower(data, settings) {
   }
 }
 export async function commitProfileTargets(data, settings) {
-  const before = structuredClone({ devices: data.gpuPower.devices, gpu: data.gpu, software: data.fan.software, graphicsMode: data.graphicsMode, multiZone: data.multiZone, lightingOptions: data.lightingOptions, microphones: data.microphones ?? invokeMicrophones(data, "read_microphones", {}), touchpad: data.touchpad ?? invokeTouchpad(data, "read_touchpad", {}) });
+  const before = structuredClone({ devices: data.gpuPower.devices, gpu: data.gpu, graphicsMode: data.graphicsMode, multiZone: data.multiZone, lightingOptions: data.lightingOptions, microphones: data.microphones ?? invokeMicrophones(data, "read_microphones", {}), touchpad: data.touchpad ?? invokeTouchpad(data, "read_touchpad", {}) });
   let multiZoneApplied = false, optionsApplied = false, microphonesApplied = false, touchpadApplied = false;
   const modeBefore = structuredClone({ energy: data.modeEnergy, ac: data.acMode, options: data.performanceOptions, clocks: data.modeGpuCurrent });
   const fanBefore = structuredClone({ fan: data.fan, saved: data.fanSavedOffset, slots: data.fanSavedOffsets });
@@ -52,7 +51,12 @@ export async function commitProfileTargets(data, settings) {
       modeApplied = true;
       if (settings.performanceOptions) data.performanceOptions.current = structuredClone(settings.performanceOptions);
     }
-    if (settings.fanMode != null) Object.assign(data.fan, { currentMode: settings.fanMode, software: null });
+    if (settings.fanRpmCurves || settings.fanCurves) {
+      applyFanTargets(data, settings.fanRpmCurves ? { kind: "rpmTable", curves: settings.fanRpmCurves }
+        : { kind: "twoPoint", curves: settings.fanCurves });
+      data.fan.currentMode = 6;
+    }
+    if (settings.fanMode != null) data.fan.currentMode = settings.fanMode;
     if (settings.fanOffsetPct != null) {
       const fan = fanProfile(data);
       if (fan.offsetBlockedReason || data.fanWriteFault === "set_fan_offset") throw new Error(fan.offsetBlockedReason ?? "隔离风扇写入失败");
@@ -67,7 +71,6 @@ export async function commitProfileTargets(data, settings) {
     applyProfileGraphicsMode(data, settings);
     data.profileApplication.steps = profileApplicationSteps(data, settings);
     data.profileApplication.targetsApplied = data.profileTargetsApplied ?? data.profileApplication.steps.every(step => step.ok);
-    if (data.profileApplication.targetsApplied && settings.fanSoftwareCurves) data.fan.software = structuredClone(settings.fanSoftwareCurves);
   } catch (error) {
     data.profileApplication.steps = [{ step: "设备档案执行", ok: false, message: String(error) }];
     data.profileApplication.targetsApplied = false;
@@ -100,7 +103,7 @@ export async function commitProfileTargets(data, settings) {
     data.profileApplication.steps.push({ step: "恢复风扇", ok: true, message: "已恢复本次前态" });
   }
   if (!data.profileApplication.targetsApplied && (settings.gpuPower || modeApplied)) {
-    data.gpuPower.devices = before.devices; data.gpu = before.gpu; data.fan.software = before.software;
+    data.gpuPower.devices = before.devices; data.gpu = before.gpu;
     data.profileApplication.steps.push({ step: "恢复本次独显状态", ok: true, message: "已恢复本次前态" });
   }
   if (!data.profileApplication.targetsApplied && modeApplied) {

@@ -4,7 +4,6 @@ import { Button } from "../Button";
 import { DetailsDialog } from "../DetailsDialog";
 import { OemConflictAction } from "../OemConflictAction";
 import { OEM_POWER_MODES } from "../../api/client";
-import { Icon } from "../Icon";
 import { Loading } from "../Loading";
 import { PresetBackdrop, PresetScene } from "./PresetArtwork";
 import { useOemPowerMode } from "./useOemPowerMode";
@@ -42,7 +41,6 @@ export function OemPowerMode({ active, revision, onSettled }: { active: boolean;
       {error && <Button icon="refresh" variant="ghost" size="compact" disabled={disabled} onClick={model.retry}>重新读取</Button>}
       <DetailsDialog title="模式说明">
         {readValid && profile && <p className="ccc-control-caption">插电偏好 · {modeLabel(profile.acMode)}</p>}
-        {readValid && profile?.softwareActive && <p className="ccc-control-caption is-warn"><Icon name="warning" size={16} />切换预设会退出当前软件风扇曲线。</p>}
         <ParameterDescriptions items={MODE_HELP} />
       </DetailsDialog>
     </>}>

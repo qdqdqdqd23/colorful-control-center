@@ -19,6 +19,7 @@ internal static class VerifyPackage
             Require(native.ProductName == Constant(product, "ProductName"), "Product name");
             Require(assembly.GetName().ProcessorArchitecture == ProcessorArchitecture.Amd64, "AMD64 wrapper");
             CheckResource(assembly, "CCC.Engine", args[1]);
+            CheckResource(assembly, "CCC.PawnIO", args[4]);
             CheckResource(assembly, "CCC.Palette", Path.Combine(args[3], "Palette.xaml"));
             CheckResource(assembly, "CCC.Theme", "installer/Theme.xaml");
             CheckResource(assembly, "CCC.Artwork", "installer/assets/installer-artwork.png");
@@ -26,7 +27,8 @@ internal static class VerifyPackage
             CheckFontResources(assembly);
             Require(Constant(product, "EngineSha256") == FileHash(args[1]), "Engine digest metadata");
             Require(Constant(product, "ApplicationSha256") == FileHash(args[2]), "Application digest metadata");
-            Console.WriteLine("Verified AMD64 wrapper, version metadata, embedded resources including fonts and licenses, and engine/application digests.");
+            Require(Constant(product, "PawnIoSetupSha256") == FileHash(args[4]), "PawnIO digest metadata");
+            Console.WriteLine("Verified AMD64 wrapper, version metadata, embedded resources including fonts, licenses and PawnIO, and payload digests.");
             return 0;
         }
         catch (Exception error) { Console.Error.WriteLine(error); return 1; }

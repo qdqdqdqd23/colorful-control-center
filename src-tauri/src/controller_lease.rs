@@ -41,7 +41,7 @@ impl ControllerLease {
         let handle = unsafe { OpenMutexW(SYNCHRONIZATION_SYNCHRONIZE, 0, name.as_ptr()) };
         if handle.is_null() {
             return Err(anyhow!(
-                "主控制权不存在或不可访问，监护未启用：Windows {}",
+                "主控制权不存在或不可访问，无法保留控制权：Windows {}",
                 unsafe { GetLastError() }
             ));
         }

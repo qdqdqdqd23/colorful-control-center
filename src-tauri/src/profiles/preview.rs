@@ -24,6 +24,9 @@ pub(super) fn background(
     Option<OffsetReview>,
 )> {
     let mode = checkpoint_mode(context, settings, None)?;
+    if let Some(curves) = &settings.fan_rpm_curves {
+        crate::fanctl::rpm::validate(context.hal, curves)?;
+    }
     let offset = if settings.fan_offset_pct.is_some() {
         let options =
             apply::options_preflight(context.hal, settings, mode.as_ref().map(|p| &p.core))?;
@@ -37,7 +40,7 @@ pub(super) fn background(
                 context,
                 plan,
                 settings.gpu_power.as_ref(),
-                settings.gpu.is_some() || settings.fan_software_curves.is_some(),
+                settings.gpu.is_some(),
             )
         })
         .transpose()?;
@@ -60,7 +63,7 @@ pub(super) fn checkpoint_mode(
                     mode,
                     settings.performance_options.as_ref(),
                     settings.gpu_power.as_ref(),
-                    settings.gpu.is_some() || settings.fan_software_curves.is_some(),
+                    settings.gpu.is_some(),
                 )?,
             };
             if let Some(fan) = model::fan_target(settings) {

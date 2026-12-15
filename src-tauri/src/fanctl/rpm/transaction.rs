@@ -73,42 +73,20 @@ fn check_custom(io: &impl RpmIo, power_mode: u8) -> Result<()> {
     require_custom_mode(decode_oem_fan_mode(io.fan_info()?[14]).map_err(anyhow::Error::msg)?)
 }
 
-pub(super) fn replay(
-    io: &impl RpmIo,
-    power_mode: u8,
-    wanted: &Curves,
-    touched: &mut Vec<u8>,
-) -> Result<()> {
-    check_custom(io, power_mode)?;
-    let active = capture(io)?;
-    require_custom_mode(active.mode)?;
-    anyhow::ensure!(
-        active.power_mode == power_mode,
-        "RPM 目标电源预设已变化，请重新读取"
-    );
-    if !wanted.is_empty() {
-        for pair in prepare(&active, wanted)? {
-            check_custom(io, power_mode)?;
-            touched.push(pair.query);
-            write_verified(io, &pair)?;
-        }
-    }
-    check_custom(io, power_mode)
-}
-
 pub(super) fn apply(
     io: &impl RpmIo,
     before: &Snapshot,
     wanted: &Curves,
     select_custom: bool,
-    persist: impl FnOnce() -> Result<()>,
 ) -> Result<()> {
     anyhow::ensure!(
-        read_byte(io, 1, 1)? == before.power_mode,
-        "RPM 目标电源预设已变化，请重新读取"
+        read_byte(io, 1, 1)? == before.power_mode
+            && decode_oem_fan_mode(io.fan_info()?[14]).map_err(anyhow::Error::msg)? == before.mode,
+        "RPM 目标电源预设或档位已变化，请重新读取"
     );
+    let targets = prepare(before, wanted)?;
     if !select_custom {
-        check_custom(io, before.power_mode)?;
+        require_custom_mode(before.mode)?;
     }
     let mut original_fields = Vec::new();
     let target_fields = if select_custom {
@@ -123,15 +101,28 @@ pub(super) fn apply(
     };
     let mut touched = Vec::new();
     let result = (|| -> Result<()> {
-        if select_custom {
+        let targets = if select_custom {
             io.set_mode(FAN_MODE_CUSTOM)?;
+            let loaded = capture(io)?;
+            require_custom_mode(loaded.mode)?;
+            anyhow::ensure!(
+                loaded.power_mode == before.power_mode && loaded.bitmap == before.bitmap,
+                "切档后电源预设或风扇通道已变化"
+            );
+            prepare(&loaded, wanted)?
+        } else {
+            targets
+        };
+        for pair in targets {
+            check_custom(io, before.power_mode)?;
+            touched.push(pair.query);
+            write_verified(io, &pair)?;
         }
-        replay(io, before.power_mode, wanted, &mut touched)?;
         if select_custom {
+            check_custom(io, before.power_mode)?;
             settings::write_verified(io, 4, &target_fields, None).map_err(anyhow::Error::msg)?;
         }
-        check_custom(io, before.power_mode)?;
-        persist()
+        check_custom(io, before.power_mode)
     })();
     if let Err(error) = result {
         if let Err(recovery) = restore(io, before, &touched, &original_fields) {

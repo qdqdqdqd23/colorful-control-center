@@ -10,7 +10,7 @@ import { ProfilePreview } from "../profiles/ProfilePreview";
 import type { useStartupProfile } from "./useStartupProfile";
 
 export function StartupProfilePicker({ model }: { model: ReturnType<typeof useStartupProfile> }) {
-  const { profiles, selected, saved, selection, unchanged, error, busy, ready, choose, apply, reread } = model;
+  const { profiles, selected, saved, selection, unchanged, error, notice, busy, ready, choose, apply, reread } = model;
   const preview = selection?.file ?? null;
   const { modeTarget = null, modeError = null, displayReview = null, displayError = null,
     gpuPowerReview = null, gpuPowerError = null, graphicsModeReview = null, graphicsModeError = null } = selection ?? {};
@@ -27,6 +27,7 @@ export function StartupProfilePicker({ model }: { model: ReturnType<typeof useSt
           </Tooltip>
         </FieldActions>
       </SettingRow>
+      {notice && <p role="status" className="ccc-control-caption is-warn">{notice}</p>}
       {error && <p role="alert" className="ccc-control-error">{error}</p>}
       {[modeError, graphicsModeError, gpuPowerError, displayError].filter(Boolean).map(issue => <p role="alert" className="ccc-control-error" key={issue}>{issue}</p>)}
       <OemConflictAction issues={[error, modeError, graphicsModeError, gpuPowerError, displayError]} disabled={busy} onClosed={reread} />

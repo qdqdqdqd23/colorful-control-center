@@ -33,7 +33,7 @@ export async function previewProfileAuthorization(data, settings) {
   const clocks = { policy: structuredClone(gpu.clocks.policy), choices: structuredClone(choices), driver: structuredClone(gpu.clocks.driver), driverError: null, deferredReason: gpu.clocks.deferredReason };
   const core = Object.fromEntries(Object.entries(target).filter(([key]) => !["fromMode", "gpu", "revision", "unavailableReason"].includes(key)));
   const identity = await profileDigest([core, gpu.nodeSupported, node ? [node.id, node.name] : null, nodeRules,
-    settings.gpuPower, settings.gpu !== null || settings.fanSoftwareCurves !== null, clocks.policy, choices.map(choice => [choice.mode, choice.onAc, choice.candidate.decision])]);
+    settings.gpuPower, settings.gpu !== null, clocks.policy, choices.map(choice => [choice.mode, choice.onAc, choice.candidate.decision])]);
   return { identity, target, clocks, nodeRules, allowedAutomaticPowerOff };
 }
 

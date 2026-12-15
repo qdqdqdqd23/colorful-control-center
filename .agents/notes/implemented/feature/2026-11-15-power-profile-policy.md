@@ -2,6 +2,8 @@
 
 Status: implemented
 
+> 2026-12-15 历史范围说明：软件风扇、软件会话、独立风扇监护及相关字段已移除；现行契约见 implemented/architecture/2026-12-15-fan-single-source-refactor.md。
+
 ## 问题
 
 真实FnKey.Form1按Windows供电状态处理AC/DC，65/66属于其他硬件分支；WndProc处理挂起、恢复及现代待机显示通知，Deep S5启用时跳过显示分支。自研应用此前已有完整档案事务，缺少独立确认的供电/唤醒规则；自动执行必须继续保留文件确认、显示试用、系统授权和本次恢复。

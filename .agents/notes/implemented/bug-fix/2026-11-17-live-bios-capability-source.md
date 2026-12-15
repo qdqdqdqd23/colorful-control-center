@@ -2,6 +2,8 @@
 
 Status: implemented
 
+> 2026-12-15 历史范围说明：软件风扇、软件会话、独立风扇监护及相关字段已移除；现行契约见 implemented/architecture/2026-12-15-fan-single-source-refactor.md。
+
 ## 问题
 
 安装版展示全部模式不支持、自动刷新率无模式及多个设备未知。原厂Features.BIOSSpecialFeature使用cmd4/sub8查询，然后WriteAppSettings(1792,256,packet)建立page7缓存。自研多个模块直接读取此缓存，没有执行原厂查询；缓存为零不能证明固件不支持。

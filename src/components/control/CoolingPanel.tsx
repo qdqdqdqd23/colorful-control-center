@@ -40,7 +40,7 @@ export function CoolingPanel({ active, visible, revision, onSettled }: {
         {model.writing && <Loading embedded label="正在应用…" />}
           <DetailsDialog title="风扇说明与诊断">
             <section><h3>参数说明</h3><ParameterDescriptions items={FAN_HELP} /></section>
-            {(profile || warnings.length > 0) && <section><h3>安全诊断</h3>{profile && <p className="ccc-control-caption">{profile.safetyStatus}</p>}
+            {warnings.length > 0 && <section><h3>安全诊断</h3>
               {warnings.map(warning => <p key={warning} className="ccc-control-caption is-warn"><Icon name="warning" size={16} />{warning}</p>)}
             </section>}
           </DetailsDialog>

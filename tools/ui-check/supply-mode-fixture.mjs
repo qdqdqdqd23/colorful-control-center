@@ -10,7 +10,7 @@ export function supplyModeFixture() {
   return { revision: "supply-0", enabled: false, canEnable: true, canRestore: false, recovery: null,
     error: null, recoveryError: null, archiveRevision: null, listenerOnline: true, sleeping: false, active: false, canResume: false, issue: null, last: null,
     review: { deviceIdentity: "isolated-device", identity: "isolated-policy", revision: "isolated-review", currentMode: 3, acMode: 2,
-      onAc: true, targets: [0, 1, 2, 3].map(target), softwareFanActive: true, dcModePower: true, ...variants,
+      onAc: true, targets: [0, 1, 2, 3].map(target), dcModePower: true, ...variants,
       currentEnergy: { hardwarePState: false, energyStar: 0 },
       gpu: { supported: true, current: { id: "isolated-node", name: "隔离独显", enabled: true, automaticPowerOff: false, problem: 0, drivesDisplay: false, canDisable: true },
         ...Object.fromEntries(conditions.map(key => [key, { action: key === "resumeBattery"
@@ -26,13 +26,13 @@ export function supplyModeFixture() {
     } };
 }
 export function supplyRecoveryFixture() {
-  const fan = { software: null, curveTable: null, rpmPairs: [{ query: 40, tables: [Array(112).fill(30), Array(112).fill(50)] }],
+  const fan = { curveTable: null, rpmPairs: [{ query: 40, tables: [Array(112).fill(30), Array(112).fill(50)] }],
     fields: [{ offset: 5, data: [0] }, { offset: 7, data: [5] }], mode: 0, offsetRaw: 13 };
   const clocks = supplyModeFixture().review.clocks.driver.current;
   return { currentMode: 2, initialMode: 3, currentAcMode: null, initialAcMode: null, currentTurbo: true, initialTurbo: false, currentDtt: true, initialDtt: false,
     currentFan: fan, initialFan: { ...fan, fields: [{ offset: 5, data: [8] }, { offset: 7, data: [0] }], mode: 8, offsetRaw: 0 },
     currentFanMode: 0, initialFanMode: 8, currentFanOffset: 5, initialFanOffset: 0,
-    currentSoftwareFan: false, initialSoftwareFan: false, fanSavedSettingsChanged: true,
+    fanSavedSettingsChanged: true,
     currentSystem: ["8c5e7fdae8bf4a969a85a6e23a8c635c", [0, 0]], initialSystem: ["381b4222f69441f09685ff5bb260df2e", [1, 2]],
     planChanges: [{ scheme: "a184130835414fabbc81f71556f20b4a", current: [0, 1], initial: [2, 2] }],
     currentEnergy: { hardwarePState: false, energyStar: 0 }, initialEnergy: { hardwarePState: false, energyStar: 2 },
