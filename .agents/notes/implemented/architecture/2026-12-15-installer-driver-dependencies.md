@@ -10,6 +10,7 @@ Status: implemented
 
 - PawnIO 官方 2.2.0 安装器原样嵌入安装包，固定 SHA-256 为 `1f519a22e47187f70a1379a48ca604981c4fcf694f4e65b734aaa74a9fba3032`；构建时校验摘要和 Authenticode 签名，运行时释放后再次校验摘要。安装时仅在 `PawnIO` 服务不存在时请求管理员授权并执行 `-install -silent`，接受退出码 `0` 或 `3010`，随后核对服务存在。PawnIO 是共享系统组件，卸载控制台不删除它。
 - PawnIO 安装器允许原样再分发，驱动使用 GPL-2.0-or-later，内置 IntelMSR 模块使用 LGPL-2.1-or-later。许可文本、说明和对应源码随应用安装到 `third-party\pawnio\`，并由清单固定每份材料的摘要。
+- PawnIO 驱动与许可材料在 `.gitattributes` 中标记为 `-text`，禁止 Git 按平台转换换行；安装包构建在 Windows 检出后仍按清单校验原始字节摘要。
 - DCHU 的唯一来源改为 SCM 中 `CCDCHUService` 的服务映像同目录，只加载该目录下的 `InsydeDCHU.dll`，删除 Control Center 固定路径及双路径回退。Windows Update 或其他合法驱动安装提供的 `CCDCHUService` 驱动包可直接使用。
 - InsydeDCHU、AcpiBridge 和原厂键鼠过滤驱动未取得再分发授权，不进入安装包。系统缺少这些驱动包时，对应能力明确报告不可用，不复制 Control Center 文件或猜测替代路径。
 - 删除探测 CLI 的第二套 PawnIO 安装入口和 `msr-driver-rs` 依赖；`status` 只查询服务，MSR 读写复用桌面 HAL 的 PawnIO 设备通道。
