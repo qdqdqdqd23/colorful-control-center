@@ -32,16 +32,9 @@ function usePeripheralBatteries(active: boolean) {
 
   useEffect(() => {
     if (!active) return;
-    const refreshVisible = () => {
-      if (document.visibilityState === "visible") void refresh();
-    };
-    refreshVisible();
-    const timer = window.setInterval(refreshVisible, REFRESH_INTERVAL_MS);
-    document.addEventListener("visibilitychange", refreshVisible);
-    return () => {
-      window.clearInterval(timer);
-      document.removeEventListener("visibilitychange", refreshVisible);
-    };
+    void refresh();
+    const timer = window.setInterval(refresh, REFRESH_INTERVAL_MS);
+    return () => window.clearInterval(timer);
   }, [active, refresh]);
 
   return { snapshot, error, busy, refresh };
@@ -83,6 +76,7 @@ function PeripheralTile({ device }: { device: PeripheralBatteryDevice }) {
 export function PeripheralsWorkspace({ active }: { active: boolean }) {
   const { snapshot, error, busy, refresh } = usePeripheralBatteries(active);
   const heading = useId();
+  if (!active) return null;
   return <section className="ccc-control" aria-labelledby={heading}>
     <header className="ccc-peripheral-head">
       <h2 id={heading}>已连接外设</h2>

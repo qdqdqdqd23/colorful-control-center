@@ -3,6 +3,7 @@ import { PAGES, type PageId, type WorkspaceLocation } from "./navigation";
 import { useControlModel } from "./useControlModel";
 import { useHardwareMonitoring } from "./useHardwareHistory";
 import { useSystemInventory } from "./useSystemOverview";
+import { useWindowActivity } from "./useWindowActivity";
 import type { PreferencesModel } from "./useAppPreferences";
 import type { HotkeyNavigationRequest } from "../api/client";
 import { ControlWorkspace } from "./ControlWorkspace";
@@ -27,16 +28,17 @@ export function AppWorkspace({ location, onNavigate, requestedProfile, fanReques
   useEffect(() => { setOpened(current => current.has(page) ? current : new Set([...current, page])); }, [page]);
   const model = useControlModel();
   const inventory = useSystemInventory(page === "dashboard", page === "performance");
-  useHardwareMonitoring(page === "dashboard" || page === "performance");
+  const visible = useWindowActivity();
+  useHardwareMonitoring(visible && (page === "dashboard" || page === "performance"));
   const workspaces = {
-    dashboard: <ControlWorkspace active={page === "dashboard"} inventory={inventory} />,
+    dashboard: page === "dashboard" && <ControlWorkspace active={visible} inventory={inventory} />,
     performance: <PerformanceWorkspace active={page === "performance"} model={model}
       fanRequest={fanRequest} cpuName={inventory?.cpu.name ?? null} />,
-    graphics: <DeviceConfigurationWorkspace active={page === "graphics"} model={model} navigationRequest={navigationRequest} onNavigated={onNavigated} />,
-    keyboard: <KeyboardWorkspace active={page === "keyboard"} model={model} navigationRequest={navigationRequest} onNavigated={onNavigated} />,
+    graphics: <DeviceConfigurationWorkspace active={visible && page === "graphics"} model={model} navigationRequest={navigationRequest} onNavigated={onNavigated} />,
+    keyboard: <KeyboardWorkspace active={visible && page === "keyboard"} model={model} navigationRequest={navigationRequest} onNavigated={onNavigated} />,
     power: <PowerWorkspace active={page === "power"} model={model} area={powerArea} requestedProfile={requestedProfile}
       onAreaChange={area => onNavigate({ ...location, page: "power", powerArea: area })} />,
-    peripherals: <PeripheralsWorkspace active={page === "peripherals"} />,
+    peripherals: <PeripheralsWorkspace active={visible && page === "peripherals"} />,
     settings: <SettingsWorkspace active={page === "settings"} model={preferences} />,
   };
   return <>{PAGES.filter(entry => entry.id === page || opened.has(entry.id)).map(entry => {

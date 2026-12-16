@@ -1,4 +1,5 @@
-import { useId, type ReactNode } from "react";
+import { useContext, useId, type ReactNode } from "react";
+import { WorkspaceActivity } from "../Dialog";
 
 export function HardwareMetalGradient({ id }: { id: string }) {
   return <linearGradient id={id} x1="0" y1="0" x2=".8" y2="1">
@@ -25,6 +26,7 @@ export function HardwareMaterialArtwork({ className, viewBox, palette, device, s
   children: (paint: MaterialPaint) => ReactNode;
 }) {
   const id = useId();
+  if (!useContext(WorkspaceActivity)) return null;
   const metal = `${id}-metal`, face = `${id}-face`, glass = `${id}-glass`, shadow = `${id}-shadow`;
   return <svg className={`ccc-material-art ${className}`} viewBox={viewBox} aria-hidden="true" focusable="false"
     data-preset-palette={palette} data-device-illustration={device} data-device-state={state}>

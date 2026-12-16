@@ -15,6 +15,8 @@ const MAX_INTERVAL: Duration = Duration::from_secs(3);
 pub(crate) enum Reading {
     Measured {
         watts: f64,
+        #[serde(skip)]
+        elapsed: Duration,
     },
     Sampling,
     AccessDenied,
@@ -72,8 +74,9 @@ impl Sampler {
                 .checked_duration_since(at)
                 .and_then(|elapsed| {
                     average_watts(previous, current, session.joules_per_tick, elapsed)
+                        .map(|watts| Reading::Measured { watts, elapsed })
                 })
-                .map_or(Reading::Unavailable, |watts| Reading::Measured { watts }));
+                .unwrap_or_default());
         }
         let io = hal.open_msr()?;
         let joules_per_tick = energy_unit(io.read_msr(MSR_RAPL_POWER_UNIT)?);

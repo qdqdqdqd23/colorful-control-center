@@ -1,4 +1,6 @@
-import { useId, type ReactNode } from "react";
+import { useContext, useId, type ReactNode } from "react";
+import { WorkspaceActivity } from "../Dialog";
+import { useWindowActivity } from "../../app/useWindowActivity";
 import { GroupCard, GroupHeading } from "../GroupCard";
 
 export function KeyboardLightingCard({ title, description, preview, level, actions, children }: {
@@ -10,6 +12,8 @@ export function KeyboardLightingCard({ title, description, preview, level, actio
   children?: ReactNode;
 }) {
   const tint = useId();
+  const selected = useContext(WorkspaceActivity);
+  const visible = useWindowActivity();
   return <GroupCard aria-label={title} className="ccc-keyboard-panel">
     <div className="ccc-keyboard-stage">
       <svg className="ccc-keyboard-stage-tint" aria-hidden="true" viewBox="0 0 100 100" preserveAspectRatio="none">
@@ -27,7 +31,7 @@ export function KeyboardLightingCard({ title, description, preview, level, actio
           {actions}
         </>} />
       </div>
-      {preview}
+      {selected && visible && preview}
     </div>
     {children && <div className="ccc-keyboard-control-edge">{children}</div>}
   </GroupCard>;

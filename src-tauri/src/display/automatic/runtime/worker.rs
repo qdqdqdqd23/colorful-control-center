@@ -163,13 +163,11 @@ fn execute(shared: &Shared, store: &FileStore, app: &tauri::AppHandle, work: Wor
 }
 
 fn reveal(app: &tauri::AppHandle) -> Result<()> {
+    crate::window_lifecycle::show(app)?;
     let window = app
         .get_webview_window("main")
         .ok_or_else(|| anyhow!("主窗口不可用"))?;
-    window.show()?;
-    window.unminimize()?;
-    window.set_focus()?;
-    if !window.is_visible()? {
+    if !window.is_visible()? || window.is_minimized()? {
         bail!("主窗口不可见，未开始自动显示试用");
     }
     Ok(())

@@ -106,7 +106,7 @@ fn platform_power_uses_read_only_window_samples_and_restarts_its_baseline() {
     let _fixture = SHARED_FIXTURE.lock().unwrap();
     let energy = Arc::new(Energy::default());
     let hal = Hal::test_instance(oem_dchu::Dchu::test_io(healthy_buffer, read, set, write))
-    .with_test_msr(energy.clone());
+        .with_test_msr(energy.clone());
     let mut display = DisplaySampling::default();
     let now = Instant::now();
     let _ = hal.snapshot();
@@ -125,9 +125,18 @@ fn platform_power_uses_read_only_window_samples_and_restarts_its_baseline() {
     let mut sampler = Sampler::default();
     assert_eq!(sampler.sample(&hal, || now), Reading::Sampling);
     energy.counter.store(2_097_152, Ordering::SeqCst);
+    let elapsed = Duration::from_secs(1);
+    let reading = sampler.sample(&hal, || now + elapsed);
     assert_eq!(
-        sampler.sample(&hal, || now + Duration::from_secs(1)),
-        Reading::Measured { watts: 128.0 }
+        reading,
+        Reading::Measured {
+            watts: 128.0,
+            elapsed
+        }
+    );
+    assert_eq!(
+        serde_json::to_value(reading).unwrap(),
+        serde_json::json!({"kind": "measured", "watts": 128.0})
     );
     sampler.stop();
     assert_eq!(

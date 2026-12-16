@@ -1,4 +1,6 @@
-html[data-surface="osd"], html[data-surface="osd"] body { background: transparent; overflow: hidden; }
+*, *::before, *::after { box-sizing: border-box; }
+html, body, #root { margin: 0; height: 100%; background: transparent; overflow: hidden; }
+body { font-family: var(--ccc-font-sans); font-size: var(--ccc-text-xl); line-height: 1.47; color: var(--ccc-text); }
 .ccc-osd { height: 100%; display: grid; align-items: center; padding: var(--ccc-space-2); pointer-events: none; }
 .ccc-osd-card { display: flex; align-items: center; justify-content: space-between; gap: var(--ccc-space-4); padding: var(--ccc-space-4) var(--ccc-space-5); }
 .ccc-osd-content { min-width: 0; }

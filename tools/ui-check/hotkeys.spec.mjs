@@ -120,7 +120,7 @@ test("热键刷新和手动按钮分别回读当前键盘状态", async ({ page 
   await expect(win).toBeChecked();
 });
 test("屏显独立入口只读取提示，旧消息不能覆盖新消息", async ({ page }) => {
-  await page.goto("/?surface=osd");
+  await page.goto("/osd.html");
   await expect(page.getByRole("region", { name: "原厂热键与屏显", exact: true })).toHaveCount(0);
   const state = (sequence, revision, title, visible = true) => ({ sequence, revision, message: { title, detail: "隔离示例", error: false, level: { value: 3, max: 4 } },
     visible, appearance: null, appearanceError: null, error: null });

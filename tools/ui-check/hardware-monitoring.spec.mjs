@@ -180,6 +180,57 @@ test("调校卡实时读数独立于草稿，停采和独显暂停时显示缺�
   expect(writes).toEqual([]);
 });
 
+test("概览和 CPU 调校卡头共用近期有效活跃频率", async ({ page }) => {
+  await page.clock.install();
+  await page.addInitScript({ content: MOCK_IPC });
+  await page.goto("/");
+  await page.evaluate(() => { window.__uiFixture.pauseHardwareSnapshots = true; });
+  const overviewFrequency = page.getByLabel("活跃频率", { exact: true });
+  const cpu = page.getByRole("region", { name: "CPU 调校", exact: true });
+  const tuningFrequency = cpu.locator("header").getByRole("group", { name: "实时活跃频率", exact: true })
+    .locator(".ccc-tuning-reading-value");
+  const start = await page.evaluate(() => Date.now() + 10_000);
+  const emit = (offset, clockMhz, cpuUtility = true) => page.evaluate(({ sampledAtMs, clockMhz, cpuUtility }) => {
+    const base = window.__uiHardwareSnapshot();
+    window.__uiEmitHardware({ ...base, sampledAtMs,
+      cpuUtility: cpuUtility ? { sampledAtMs, clockMhz, valuePct: 45, maxActiveClockMhz: clockMhz } : null });
+  }, { sampledAtMs: start + offset, clockMhz, cpuUtility });
+
+  await emit(0, 2900);
+  await expect(overviewFrequency).toHaveText("2900 MHz");
+  await openWorkspace(page, "性能与散热");
+  await expect(tuningFrequency).toHaveText("2,900 MHz");
+  await emit(1000, null);
+  await expect(tuningFrequency).toHaveText("2,900 MHz");
+  await openWorkspace(page, "概览");
+  await expect(overviewFrequency).toHaveText("2900 MHz");
+  await emit(2000, 3266);
+  await expect(overviewFrequency).toHaveText("3266 MHz");
+  await openWorkspace(page, "性能与散热");
+  await expect(tuningFrequency).toHaveText("3,266 MHz");
+  await emit(4500, null);
+  await expect(tuningFrequency).toHaveText("3,266 MHz");
+  await emit(4501, null);
+  await expect(tuningFrequency).toHaveText("—");
+  await openWorkspace(page, "概览");
+  await expect(overviewFrequency).toHaveText("—");
+  await emit(5000, 3200);
+  await emit(6000, null);
+  await expect(overviewFrequency).toHaveText("3200 MHz");
+  await openWorkspace(page, "性能与散热");
+  await expect(tuningFrequency).toHaveText("3,200 MHz");
+  await page.clock.fastForward(4_000);
+  await expect(tuningFrequency).toHaveText("—");
+  await openWorkspace(page, "概览");
+  await expect(page.getByText("读数停滞", { exact: true })).toBeVisible();
+  await expect(overviewFrequency).toHaveText("—");
+  await emit(10_000, 3100);
+  await openWorkspace(page, "性能与散热");
+  await expect(tuningFrequency).toHaveText("3,100 MHz");
+  await emit(11_000, null, false);
+  await expect(tuningFrequency).toHaveText("—");
+});
+
 test("唤回托盘窗口时补齐 CPU、GPU 曲线和最新内存读数", async ({ page }) => {
   await page.clock.install();
   await page.addInitScript({ content: MOCK_IPC });

@@ -43,18 +43,17 @@ impl LimitIo for Card {
     }
 }
 
-fn change(card: &mut Card, expected: u32, target: u32, attempted: &mut bool) -> Result<()> {
-    Connection::default().set_verified(card, expected, target, &mut || {
+fn change(card: &mut Card, expected: u32, target: u32, attempted: &mut bool) -> Result<u32> {
+    Connection::default().set_and_readback(card, expected, target, &mut || {
         *attempted = true;
         Ok(())
     })
 }
 
 #[test]
-fn budget_gpu_requires_the_request_and_a_restorable_range() {
+fn budget_gpu_requires_the_request_and_an_adjustable_range() {
     for (request, range) in [
         (None, (5_000, 140_000)),
-        (Some(145_000), (5_000, 140_000)),
         (Some(95_000), (u32::MAX, 0)),
         (Some(95_000), (95_000, 95_000)),
     ] {
@@ -63,9 +62,11 @@ fn budget_gpu_requires_the_request_and_a_restorable_range() {
             allowed: range,
             ..Card::new()
         };
-        let control = Connection::default().power_control(&card).unwrap();
-        assert!(control.issue.is_some());
-        assert!(!control.access_denied);
+        let connection = Connection::default();
+        let control = connection.power_control(&card).unwrap();
+        let status = connection.limit_read(control, None, None);
+        assert!(status.issue.is_some());
+        assert!(!status.access_denied);
         let mut attempted = false;
         assert!(change(&mut card, 95_000, 85_000, &mut attempted).is_err());
         assert!(!attempted);
@@ -89,8 +90,8 @@ fn budget_gpu_read_denial_preserves_available_range_and_permission_status() {
 #[test]
 fn budget_gpu_checks_both_request_and_range_before_writing_and_verifies_in_milliwatts() {
     let mut card = Card::new();
-    let refusal =
-        Connection::default().set_verified(&mut card, 95_000, 85_000, &mut || bail!("供电已变化"));
+    let refusal = Connection::default()
+        .set_and_readback(&mut card, 95_000, 85_000, &mut || bail!("供电已变化"));
     assert!(refusal.is_err());
     let mut attempted = false;
     assert!(change(&mut card, 96_000, 95_000, &mut attempted).is_err());
@@ -113,10 +114,34 @@ fn budget_gpu_distinguishes_denied_or_unverified_writes_from_stale_preflight() {
     let mut attempted = false;
     let error = change(&mut card, 95_000, 85_000, &mut attempted).unwrap_err();
     assert!(attempted && error.to_string().contains("管理员"));
-    card.write = |_, _| Ok(());
+    card.write = |card, _| {
+        card.deny_read = true;
+        Ok(())
+    };
     let error = change(&mut card, 95_000, 85_000, &mut attempted).unwrap_err();
-    assert!(error.to_string().contains("回读不一致"));
+    assert!(error.to_string().contains("回读失败"));
     assert_eq!(card.request, Some(95_000));
+}
+
+#[test]
+fn budget_gpu_returns_a_mismatched_readback_and_allows_restoring_an_in_range_target() {
+    let mut card = Card::new();
+    card.write = |card, _| {
+        card.request = Some(145_000);
+        Ok(())
+    };
+    let mut attempted = false;
+    assert_eq!(
+        change(&mut card, 95_000, 85_000, &mut attempted).unwrap(),
+        145_000
+    );
+    assert!(attempted);
+    card.write = Card::new().write;
+    assert_eq!(
+        change(&mut card, 145_000, 95_000, &mut attempted).unwrap(),
+        95_000
+    );
+    assert_eq!(card.writes, 2);
 }
 
 #[test]
@@ -160,7 +185,7 @@ fn budget_gpu_remembers_only_a_missing_setter_for_the_current_connection_and_kee
         };
         let mut connection = Connection::new("GPU-A".into());
         let error = connection
-            .set_verified(&mut card, 95_000, 85_000, &mut || Ok(()))
+            .set_and_readback(&mut card, 95_000, 85_000, &mut || Ok(()))
             .unwrap_err();
         assert!(error.downcast_ref().is_some_and(unsupported));
         let control = connection.power_control(&card).unwrap();
@@ -178,7 +203,7 @@ fn budget_gpu_remembers_only_a_missing_setter_for_the_current_connection_and_kee
                 enforced_mw: Some(90_000),
             }
         );
-        let refused = connection.set_verified(&mut card, 95_000, 85_000, &mut || {
+        let refused = connection.set_and_readback(&mut card, 95_000, 85_000, &mut || {
             panic!("unsupported setter retried")
         });
         assert!(refused.is_err());
@@ -187,7 +212,7 @@ fn budget_gpu_remembers_only_a_missing_setter_for_the_current_connection_and_kee
         assert!(reconnected.power_control(&card).unwrap().issue.is_none());
         card.write = Card::new().write;
         reconnected
-            .set_verified(&mut card, 95_000, 85_000, &mut || Ok(()))
+            .set_and_readback(&mut card, 95_000, 85_000, &mut || Ok(()))
             .unwrap();
         assert_eq!(card.request, Some(85_000));
     }
@@ -204,7 +229,7 @@ fn budget_gpu_remembers_only_a_missing_setter_for_the_current_connection_and_kee
         };
         assert!(
             connection
-                .set_verified(&mut card, 95_000, 85_000, &mut || Ok(()))
+                .set_and_readback(&mut card, 95_000, 85_000, &mut || Ok(()))
                 .is_err()
         );
         assert!(connection.power_control(&card).unwrap().issue.is_none());

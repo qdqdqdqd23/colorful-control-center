@@ -15,8 +15,7 @@ export function installConfigurationFixture(supply) {
   }] }, initial: [], lastError: null, blockedReason: null };
   data.keymap = { revision: "keymap-0", configuration: { devices: [
     { device: "keyboard", enabled: true, bindings: [{ trigger: 30, action: { kind: "disable" } }] }, { device: "mouse", enabled: false, bindings: [] }] },
-    enabledFlags: [1, 0], sourceName: "隔离保存配置", baselineName: null, canRestore: false, recoveryRequired: false,
-    blockedReason: null, warnings: [], programsRequired: false, programs: { running: false, error: null } };
+    runtime: { running: true, error: null } };
   data.profile.settings.powerDelivery = { level: 4, encoding: "adapterV1", adapterWatts: 100, availableLevels: [1, 2, 4] };
   data.profile.settings.usbPolicy = { plans: structuredClone(data.usb.plans) };
   data.profile.settings.display = { displays: [{ ...data.display.displays[0].current, frequency: 144 }] };

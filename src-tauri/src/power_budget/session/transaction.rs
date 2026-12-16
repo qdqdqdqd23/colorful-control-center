@@ -20,6 +20,7 @@ pub(super) enum Domain {
 pub(super) enum RecoveryEdit {
     Unissued(Domain),
     CpuFields(u64),
+    GpuReadback(u32),
     ReleaseGpu,
 }
 
@@ -87,7 +88,7 @@ impl Engine {
         }
         // 写入或回读失败后，设备上可能是原值，也可能是目标值。
         self.update(|r| r.cpu.as_mut().unwrap().attempt = Some(intended.clone()))?;
-        self.confirm_write(device, Domain::Cpu)?;
+        self.confirm_write(device, Domain::Cpu, verify_running)?;
         let actual = self.write_result(Domain::Cpu, device.set_cpu(&previous, target))?;
         ensure!(
             actual.same_fields(&intended),
@@ -107,23 +108,34 @@ impl Engine {
             return Ok(());
         }
         self.update(|r| r.gpu.as_mut().unwrap().attempt = Some(target))?;
-        self.confirm_write(device, Domain::Gpu)?;
-        self.write_result(
-            Domain::Gpu,
-            device.set_gpu(&lease.id, lease.current, target),
-        )?;
-        self.update(|r| {
-            let lease = r.gpu.as_mut().unwrap();
-            lease.current = target;
-            lease.attempt = None;
-        })
+        self.confirm_write(device, Domain::Gpu, verify_running)?;
+        self.set_gpu(device, &lease.id, lease.current, target)
     }
 
-    fn confirm_write(&mut self, device: &mut impl Device, domain: Domain) -> Result<()> {
+    fn set_gpu(
+        &mut self,
+        device: &mut impl Device,
+        id: &str,
+        expected: u32,
+        target: u32,
+    ) -> Result<()> {
+        let actual = self.write_result(Domain::Gpu, device.set_gpu(id, expected, target))?;
+        self.save_edit(RecoveryEdit::GpuReadback(actual))?;
+        ensure!(
+            actual == target,
+            "独显功耗请求回读不一致：期望 {target} mW，实际 {actual} mW"
+        );
+        Ok(())
+    }
+
+    fn confirm_write(
+        &mut self,
+        device: &mut impl Device,
+        domain: Domain,
+        check: impl FnOnce(&Record, &Hardware) -> Result<()>,
+    ) -> Result<()> {
         // 日志落盘期间也可能切换供电，写入前重新核对。
-        let checked = device
-            .inspect()
-            .and_then(|hw| verify_running(self.record()?, &hw));
+        let checked = device.inspect().and_then(|hw| check(self.record()?, &hw));
         if checked.is_err() {
             self.pending_edit = Some(RecoveryEdit::Unissued(domain));
         }
@@ -145,6 +157,11 @@ impl Engine {
             RecoveryEdit::Unissued(Domain::Gpu) => r.gpu.as_mut().unwrap().attempt = None,
             RecoveryEdit::CpuFields(0) => r.cpu = None,
             RecoveryEdit::CpuFields(fields) => r.cpu.as_mut().unwrap().fields = fields,
+            RecoveryEdit::GpuReadback(value) => {
+                let lease = r.gpu.as_mut().unwrap();
+                lease.current = value;
+                lease.attempt = None;
+            }
             RecoveryEdit::ReleaseGpu => r.gpu = None,
         })?;
         self.pending_edit = None;
@@ -221,16 +238,13 @@ impl Engine {
         } else {
             require_original_scope(mode, &hardware)?;
         }
-        if let Some(issue) = hardware.cpu_issue {
-            bail!("CPU 恢复受限：{issue}");
-        }
         let original = Cpu::from_raw(
             (live.raw & !fields) | (lease.initial.raw & fields),
             live.unit,
         );
         ensure!(
-            original.limits.pl1_w <= original.limits.pl2_w,
-            "外部 CPU 设置与原始上限冲突，请检查持续和短时上限的顺序"
+            original.limits.valid_baseline(),
+            "外部 CPU 设置与原始上限冲突，请检查持续和短时上限的顺序及读数"
         );
         device.restore_cpu(live, &original)?;
         self.save_edit(RecoveryEdit::CpuFields(0))
@@ -258,6 +272,11 @@ impl Engine {
             return self.save_edit(RecoveryEdit::ReleaseGpu);
         }
         if current != lease.current && Some(current) != lease.attempt {
+            ensure!(
+                lease.attempt.is_none(),
+                "无法确认独显上次写入的结果，请将请求上限恢复为 {} mW 后重试",
+                lease.initial
+            );
             self.note_external("保留了外部修改的 GPU 请求上限");
             return self.save_edit(RecoveryEdit::ReleaseGpu);
         }
@@ -271,7 +290,15 @@ impl Engine {
                 .is_some_and(|(min, max)| (min..=max).contains(&lease.initial)),
             "GPU 驱动当前不允许恢复原请求上限"
         );
-        device.set_gpu(&lease.id, current, lease.initial)?;
+        self.update(|record| {
+            let gpu = record.gpu.as_mut().unwrap();
+            gpu.current = current;
+            gpu.attempt = Some(lease.initial);
+        })?;
+        self.confirm_write(device, Domain::Gpu, |record, hardware| {
+            require_original_scope(record.mode, hardware)
+        })?;
+        self.set_gpu(device, &lease.id, current, lease.initial)?;
         self.save_edit(RecoveryEdit::ReleaseGpu)
     }
 }

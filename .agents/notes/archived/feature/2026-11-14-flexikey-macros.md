@@ -1,6 +1,8 @@
 # Agent Note: FlexiKey映射、宏与恢复
 
-Status: implemented
+Status: archived
+
+由 2026-12-16-local-keymap.md 取代。
 
 ## 问题
 

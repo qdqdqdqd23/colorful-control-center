@@ -1,4 +1,5 @@
-import { useId } from "react";
+import { useContext, useId } from "react";
+import { WorkspaceActivity } from "../Dialog";
 import { ProcessorArtwork } from "./ProcessorArtwork";
 import { GraphicsCardArtwork } from "./GraphicsCardArtwork";
 import { MemoryArtwork, StorageArtwork } from "./ModuleArtwork";
@@ -8,6 +9,7 @@ export type HardwareKind = "cpu" | "gpu" | "memory" | "storage";
 
 export function HardwareArtwork({ kind }: { kind: HardwareKind }) {
   const id = useId();
+  if (!useContext(WorkspaceActivity)) return null;
   const metal = `${id}-metal`;
   return <svg className={`ccc-hardware-art is-${kind}`} viewBox="0 0 300 190" aria-hidden="true" focusable="false">
     {kind !== "storage" && <>

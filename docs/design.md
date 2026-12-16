@@ -12,7 +12,7 @@ Windows模式恢复快照按计划保存首次ASPM值，后续模式事务只追
 
 | 通道 | 当前用途 | 边界 |
 |---|---|---|
-| OEM CCDCHUService 驱动包（InsydeDCHU.dll + AcpiBridge.sys） | cmd12 监控、cmd13 能力、cmd4 固件曲线表/RPM 表、cmd121 模式/偏移、page4/page6 设置 | 固定曲线表和偏移原始回读限已核对 DSDT。DLL 仅从服务映像目录加载，失败返回具体错误 |
+| 内置 DCHU 传输 + 系统 AcpiBridge 驱动 | cmd12 监控、cmd13 能力、cmd4 固件曲线表/RPM 表、cmd121 模式/偏移、page4/page6 设置 | 固定曲线表和偏移原始回读限已核对 DSDT。驱动接口缺失或不唯一时报错 |
 | Windows EMI v2 | Intel `RAPL_Package0_PKG` 通道的封装能量和采样时间 | 前台只读，按设备元数据确认通道和单位 |
 | PawnIO IntelMSR 模块 | 即时调校使用 0x606 RAPL 功率单位、0x610 PL、0x150 电压 Mailbox，平台功耗只读 0x606 能量单位和 0x64D 平台能量 | 设备路径与协议由 ccc-core 拥有；安装器在服务缺失时部署官方 PawnIO，运行时使用现有驱动权限 |
 | NVML | GPU 温度、利用率、功耗、显存容量与占用率、按需详情 | 只读，字段能力与静态值绑定当前设备连接。驱动失效后重新连接。 |
@@ -41,17 +41,18 @@ Windows模式恢复快照按计划保存首次ASPM值，后续模式事务只追
 
 风扇由固件调速，应用不接管逐通道输出，依据见 oem-dchu-contract.md §8。电源模式按 FnKey 接入 0–3，保留 Turbo/DTT；扩展能力下联动原厂分模式风扇、ASPM 和 Windows 电源计划。配置档案与原厂模式联动通过共享独显事务管理节点电源；自动刷新率经单独开关授权后可按已实现的普通模式及供电规则触发显示试用，特殊供电模式完成交接已接通；20720/20724等其他AMD机型明确标为未支持，契约见 oem-device-contract.md。
 
-DLL ABI 由 hal/oem_dchu.rs 唯一拥有，探测 CLI 只读外观复用；返回值、包读额外复制空间与 0–15 页边界按审查过的本机二进制实现。cmd12 提供测速周期计数，ccc-core 按原厂最终 UI 公式换算为 RPM，不改变十级 RPM 表的数值含义。
+`hal/oem_dchu/bridge.rs` 唯一拥有驱动传输与 ACPI 帧，`hal/oem_dchu.rs` 限制设置访问为 0–15 页，探测 CLI 复用同一实现。cmd12 提供测速周期计数，ccc-core 按原厂最终 UI 公式换算为 RPM，不改变十级 RPM 表的数值含义。
 
 `hal/power_events.rs` 是Windows电源通知传输的唯一所有者。自动档案和低温提醒可同时持有独立会话；每个会话使用自己的窗口类并自行注销，回调只向各自工作线程派发事件。低温提醒的授权、来源及状态见[电池契约](battery-contract.md#原厂低温提醒)。
 
-`hal/oem_dchu.rs` 通过 SCM 读取 `CCDCHUService` 的服务映像路径，只从该映像所在目录加载 `InsydeDCHU.dll`，不依赖 Control Center 默认安装目录。DCHU 连接缺失时可重试加载。显示侧初始化失败退避 5 秒，控制和恢复仍按需读取实际连接。NVML 初始化失败退避 5 秒，设备丢失或驱动未初始化释放当前连接。dchuAvailable 表示本次 cmd12 传输成功。测试实例始终禁止回退真实提供者。
+不加载 OEM DCHU DLL，不通过服务路径寻找驱动。每次调用同步打开设备并释放句柄。显示侧初始化失败退避 5 秒，控制和恢复仍按需读取实际连接。NVML 初始化失败退避 5 秒，设备丢失或驱动未初始化释放当前连接。dchuAvailable 表示本次 cmd12 传输成功。测试实例始终禁止回退真实提供者。
 
 ## 2. 模块所有权
 
 - `fanctl` 持有固件风扇的能力校验与事务补偿。`fanctl/custom` 仅持有本地编辑目标；运行值从固件读取。切换电源预设不读取本地草稿。
 
 - `assembly.rs` 唯一装配原生领域状态，`lib.rs` 管理控制权及工作线程启动，`shutdown/` 唯一管理退出准入、收尾与最后期限。Windows 托盘的本地消息线程归 `tray/`。
+- `window_lifecycle.rs` 管理主窗口创建、唤回、最小化和关闭策略。有效的托盘启动偏好只初始化全局桌面设置；首次唤回在后台线程串行建窗，主线程绑定布局、窗口偏好、缓存维护和事件。前端订阅后用 `window_ready` 同步原生可见性，消费等待中的托盘导航。主窗口隐藏或最小化、独立 OSD 隐藏时分别设置 WebView2 不可见及 Low 内存目标，显示后恢复 Normal。界面采样同时受 `window-activity` 和文档可见性约束；不挂起原生试用恢复、自动策略、功耗监护或托盘采样。
 - `powerctl/mode/supply`拥有原厂接电/断电及两种供电下的启动/唤醒六条件预览、通知调度和严格组合恢复；模式执行复用原模式/风扇/系统计划，频率执行复用GPU领域。原厂策略与自动档案串行提交且互斥，授权等待在HAL锁外，模式完成在锁释放前交接刷新率的真实上一模式。显式单项/热键/档案选择保存插电偏好，自动模式和仅性能选项不接管该字段。供电模式启用/继续检查六条件，运行事件只核对本次所属动作；唤醒不读取GPU调频策略或连接频率驱动。原生轮询只推进实际供电和通知调度，领取就绪事件后才按事件预检，避免外层全量检查提前阻断唤醒。EnergyStar已由公共模式事务统一，手动、热键及完整档案已接入同一GPU链路，启动与自动档案核对完整模式许可，原生通知与硬件效果未验收。
 
 组合供电记录只接受版本 6。风扇快照的 `curveTable` 保存完整原始曲线行。模式授权摘要与GPU频率授权分开：后者绑定原厂策略及驱动设备/能力身份，关闭独显时明确延后的首次身份在写前原子记录，不能在唤醒或后续执行中自动替换。频率观察使用必填的判别结构（untracked、poweredOff、skipped及原因、ready及原始值）；跳过不查询驱动、不沿用旧读数，首次恢复基线保持不变。之后真正调频重新核对授权、物理设备和实际前态。只读预览另可报告unavailable及原始错误，保留其他实读与已知初始目标并禁止恢复；该观察不能持久化或成为写入前态，事务读取仍严格失败。`enabled`只反映保存的启用意图，`active`反映监听调度是否运行，各事件错误在执行前拒绝并由运行入口暂停；不把未来某一GPU条件不可读误报为用户已取消策略。
@@ -71,12 +72,12 @@ EnergyStar由`powerctl/mode/energy`唯一拥有解码及WMI79写入，公共`Tar
 - `hal/platform_power.rs` 对 Raptor Lake 使用已有 MSR 传输，只读 Intel Psys 计数和该型号的 RAPL 能量单位。连续能量差按单调时间间隔换算平均功耗。首拍、计数停滞或无效间隔清空读数。暂停或唤醒释放会话。驱动拒绝访问单独报告，由界面复用管理员运行确认。Psys 计量平台消耗，电池充电独立计量。托盘和通用快照跳过查询。 [Intel 平台功耗定义](https://cdrdv2-public.intel.com/743844/743844-015.pdf#page=78)
 - `battery/health.rs` 按需读取 Windows 聚合电池报告，为电池健康详情提供容量、充放电状态及速率。速率保留系统上报的方向与零值，未安装电池、缺报和未知速率返回空。 [Windows 电池充放电功率](https://learn.microsoft.com/en-us/uwp/api/windows.devices.power.batteryreport.chargerateinmilliwatts)
 - `hal/key_events.rs`唯一拥有低层键盘事件生命周期，灯光与显式宏录制复用；`hal/event_log.rs`唯一拥有经典日志只读传输和记录校验，校准通知与宏程序事件各自选择领域消息。读取配置不安装钩子或开启程序监听。
-- `keymap/`拥有原厂活动配置只读解析、映射保存/恢复记录及程序宏监听；过滤器没有映射表getter，不能将保存意图冒充回读。首次原配置和原始启用标志在任何驱动修改前持久记录，Prepared状态不允许新映射或启动程序。详见keyboard-contract.md §10。
+- `keymap/` 拥有双设备配置、当前桌面输入映射、录制与动作队列。保存状态和运行状态分开报告。详见 keyboard-contract.md §10。
 - `hal/oem_owner` 统一枚举原厂控制进程并提供互斥原因。主进程取得控制权后，HAL 装配前执行首次检查，窗口或托盘运行期间每轮间隔三秒继续检查。已有软件偏好控制两处检查，保存切换后无需重启。自动关闭覆盖本机原厂安装包中已核对的 FnKey、CC40、ControlCenter30、LaunchFlexikey 和 Flexikey 包内 CC.exe。关闭前核验进程的 Windows 会话、包族和完整包内映像路径，主应用再核验应用 ID。使用同一进程句柄请求终止并确认退出，每轮共用两秒等待预算；逐项报告无法核验、权限或超时。未核验的旧版 Flexikey.exe 仍提供占用提示。启动结果由主窗口读取，运行期间的处置与失败写入运行日志。确认退出后通知主窗口重新读取控制状态。共用弹窗仍通过 `WM_CLOSE` 请求 FnKey 主窗口正常退出，确认绑定 PID 和创建时间，并在 HAL 写锁外等待进程结束。预设确认也绑定模式目标修订，退出后由原事务重新核对并切换。普通冲突确认后重新读取，由用户重新选择原操作。设备卡片保留读数并报告当前占用，手动屏幕切换、PD 和性能选项在写入前重查，档案预检检查相应控制权。用户可在占用期间取消试用并暂停监听。[Windows 应用 ID 查询](https://learn.microsoft.com/windows/win32/api/appmodel/nf-appmodel-getapplicationusermodelid) · [Windows 进程包族查询](https://learn.microsoft.com/windows/win32/api/appmodel/nf-appmodel-getpackagefamilyname)
 - `hotkeys/`拥有严格版本化的接管策略、授权范围、首次软件策略基线和串行事件生命周期。控制动作复用领域事务，另有独立stateNotifications和cameraReports范围；notifications只生成原厂报告，数字锁条件委托hal/keyboard_inventory只读查询。camera_report唯一拥有page1[6]事件镜像及逐字段失败补偿，不执行设备开关或建立硬件基线；两类反馈不触发硬件控制刷新。临时停止不恢复硬件；`osd/`拥有独立窗口及显示计时，不改变硬件结果，契约见keyboard-contract.md §11、§18、§20。
 - `gpuctl/turbo`拥有96/97事件目标预览、跨显卡预检、原厂顺序执行及独立锁频恢复；与单项及档案共用`GpuController`和设备身份绑定的首次偏移基线。锁表只发送原厂两个目标域，不把其他GPU或非所属锁频域纳入写包；供电或目标变化停止后续输出，失败按本次前态逆序补偿，详见nvapi-contract.md §9。
-- `power_budget/` 在交流供电和当前原厂预设下管理一次功耗分配会话。预览只读，确认时复核对应的 CPU 功率字段、显卡 UUID 及驱动请求值。首次写入前原子保存恢复记录，写后回读。即时 CPU 和档案事务在同一写锁内检查本会话持有的 PL1、PL2。GPU 的请求上限、执行上限和可设置范围各自保留驱动的毫瓦值。只有能读取并恢复原请求的设备才开放独立限额。 [NVML 功耗字段](https://docs.nvidia.com/deploy/nvml-api/latest/api/group__nvmlFieldValueEnums.html) · [NVML 设置功耗上限](https://docs.nvidia.com/deploy/nvml-api/latest/api/group__nvmlDeviceCommands.html)
-- 整机平均目标使用独立的 Intel Psys 采样基线。原生监控线程在窗口、其他页面和托盘均按秒服务会话。每个约五秒的窗口按时间加权，超出容差会逐步降低 CPU 持续和短时上限，连续有余量时再逐步恢复到用户确认的上限。CPU 到达可调下限仍超标时显示目标不可达，瞬时功耗仍可越过目标。停止、失去供电、换档、睡眠、持续缺测或退出触发恢复。仅在原供电和预设下恢复仍归本会话的字段，外部改动保留。重启后处理未完成的恢复。 [Intel 平台功耗控制](https://edc.intel.com/content/www/us/en/design/products/platforms/details/raptor-lake-s/13th-generation-core-processors-datasheet-volume-1-of-2/015/platform-power-control/)
+- `power_budget/` 在交流供电和当前原厂预设下管理一次功耗分配会话。预览只读，确认时复核对应的 CPU 功率字段、显卡 UUID 及驱动请求值。写入前原子保存恢复记录。GPU 应用和恢复均先保存实际回读，再核对是否达到目标；待确认的写入遇到来源不明的值时保留记录，等待确认或恢复原值。即时 CPU 和档案事务在同一写锁内检查本会话持有的 PL1、PL2。GPU 的请求上限、执行上限和可设置范围各自保留驱动的毫瓦值。只有能读取并恢复原请求的设备才开放独立限额。 [NVML 功耗字段](https://docs.nvidia.com/deploy/nvml-api/latest/api/group__nvmlFieldValueEnums.html) · [NVML 设置功耗上限](https://docs.nvidia.com/deploy/nvml-api/latest/api/group__nvmlDeviceCommands.html)
+- 整机平均目标在确认写入后建立 Intel Psys 采样基线。原生监控线程在窗口、其他页面和托盘均按秒服务会话。每个约五秒的窗口按寄存器读数覆盖的实际区间加权，超出容差会逐步降低 CPU 持续和短时上限，连续有余量时再逐步恢复到用户确认的上限。CPU 到达可调下限仍超标时显示目标不可达，瞬时功耗仍可越过目标。停止、失去供电、换档、睡眠、持续缺测或退出触发恢复。仅在原供电和预设下恢复仍归本会话的字段，CPU 恢复校验合并外部改动后的整对上限。重启后处理未完成的恢复。 [Intel 平台功耗控制](https://edc.intel.com/content/www/us/en/design/products/platforms/details/raptor-lake-s/13th-generation-core-processors-datasheet-volume-1-of-2/015/platform-power-control/)
 - `ccc-core` 拥有 MSR 编解码、AppSettings 字段事务、曲线编解码和校验；桌面与探测 CLI 复用。
 - `fanctl/`、`powerctl/`、`gpuctl.rs`、`gpu_power.rs`、`graphics_mode.rs`、`display.rs`、`lighting.rs`、`keyboard.rs`、`battery.rs`和`platform.rs`拥有对应领域行为；`commands/`只校验参数并调度。
 - `lighting/multizone`独立拥有type23的cmd4/sub44、模式/速度/亮度/开关及四区/灯条/顶盖颜色；闲置和开机覆盖继续由options拥有。单项、亮度热键及完整档案共用Scope和首次基线，部分及后续失败只恢复所属保存字段。独立HID灯条如同档案存在，明确在多区设置之后发送其效果。
@@ -187,7 +188,7 @@ lanPolicy 保存物理网卡的接口 GUID、即插即用标识、驱动身份�
 
 `perkeyLighting`绑定keyboardType、完整MCU/布局事实及Values，与普通灯效目标互斥；外围策略型号必须一致。读取/捕获不启动事件。逐键目标先执行一次全域只读预检，在HAL锁外准备未激活候选，再持锁重新预检所有域和手动确认文件；候选失效或CPU/设备等条件变化时零目标写入。逐键步骤暂停原会话，GPU等全部步骤成功后才激活候选；输出等待HAL释放。失败先恢复原始保存/即时灯效，再恢复原本运行的会话；原本已失败或暂停的不自动启动。线程销毁、旧会话Join和归属提交都在HAL释放后执行。初始恢复保留填充及非活动所属字段，计时/外围等当前非所属字段保留；成功才清除同一首次基线。
 
-映射的读取、应用、恢复、监听重试和热键统一经keymap/scope.rs取得领域锁，再取得HAL；原有Store仍唯一拥有持久基线。隔离Controller必须注入映射IO，缺失时拒绝，原生配置与过滤适配器不编入该测试路径。映射档案使用keymap的configuration/programsEnabled目标；有接管记录时仅捕获owned设备，启用位取当前保存标志。原transaction::apply/restore已替换为唯一Plan、Prepared执行、最终commit和本次rollback，单项、热键与档案共用。程序候选锁外准备，映射步骤暂停原监听，GPU及逐键激活均成功后才提交Applied并激活候选；工作线程取得已释放的HAL后丢弃积压日志再消费新事件。失败恢复原记录和原运行会话，原本失败的不自动重启；原Prepared的实际映射未知，显式初始恢复失败保留记录，不重放保存意图冒充前态。线程交接与Join都不持HAL。
+映射读取、应用、录制和热键统一经 keymap/scope.rs 取得领域锁。档案仅保存 keymap.configuration，捕获不创建输入会话。映射是档案最后一项提交，候选输入会话准备完成并成功保存后才启用。前序失败不会触发新宏，准备或保存失败保留原会话。
 
 档案启用程序监听须展示新会话涉及的全部owned设备；缺少设备的文件在任何目标写入前拒绝，不借局部配置启用未预览的宏。局部与外层补偿共用事务内的记录修订/能力/来源检查，变化时不先恢复过滤器再报告文件冲突。单项请求通过完整当前Frame的expectedRevision绑定已有上下文，不另建执行器或恢复记录。
 

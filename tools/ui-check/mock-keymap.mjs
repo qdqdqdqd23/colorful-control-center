@@ -19,24 +19,21 @@ export async function invokeKeymap(data, command, args) {
     if (data.keymapCapture) data.keymapCapture = { ...data.keymapCapture, active: false, reason: "已停止录制" };
     return structuredClone(data.keymapCapture ?? null);
   }
-  const profile = data.keymap, revision = args.request?.expectedRevision ?? args.expectedRevision;
-  if (!profile || revision !== profile.revision) throw new Error("宏配置预览已变化");
-  if (profile.blockedReason) throw new Error(profile.blockedReason);
+  const profile = data.keymap, revision = args.request?.expectedRevision;
+  if (!profile || revision !== profile.revision) throw new Error("按键映射配置已变化");
   if (data.keymapCapture?.active) throw new Error("请先结束宏录制");
-  if (command === "retry_keymap_programs") { profile.programs = { running:true, error:null }; return null; }
-  profile.revision = `keymap-${++data.keymapRevision}`;
-  data.initialKeymap ??= structuredClone(profile.configuration); profile.canRestore = true; profile.baselineName = "隔离原厂配置";
-  if (data.keymapFault) { const error = data.keymapFault; data.keymapFault = null; profile.recoveryRequired = true; throw new Error(error); }
-  if (command === "restore_keymap") {
-    profile.configuration = structuredClone(data.initialKeymap); profile.recoveryRequired = false;
-  } else {
-    for (const device of args.request.configuration.devices) {
-      const index = profile.configuration.devices.findIndex(group => group.device === device.device);
-      profile.configuration.devices[index] = structuredClone(device);
-    }
+  if (command !== "apply_keymap") throw new Error(`未知按键映射命令：${command}`);
+  if (!args.request?.configuration || args.request.configuration.devices?.length !== 2) throw new Error("映射配置须同时包含键盘与鼠标");
+  if (data.keymapFault) {
+    const error = data.keymapFault;
+    data.keymapFault = null;
+    throw new Error(error);
   }
-  profile.enabledFlags = ["keyboard", "mouse"].map(device => Number(profile.configuration.devices.find(group => group.device === device).enabled));
-  profile.programsRequired = profile.configuration.devices.some(group => group.enabled && group.bindings.some(binding => binding.action.kind === "launch"));
-  profile.programs = { running:profile.programsRequired, error:null };
+  profile.revision = `keymap-${++data.keymapRevision}`;
+  profile.configuration = structuredClone(args.request.configuration);
+  profile.runtime = {
+    running: profile.configuration.devices.some(group => group.enabled && group.bindings.length > 0),
+    error: null,
+  };
   return null;
 }

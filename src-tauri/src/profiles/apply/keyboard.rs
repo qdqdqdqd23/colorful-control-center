@@ -15,7 +15,6 @@ pub(super) struct Touched {
     multi_zone: bool,
     options: bool,
     perkey: bool,
-    keymap: bool,
 }
 impl Plan {
     pub(super) fn prepare(
@@ -32,7 +31,7 @@ impl Plan {
             keymap: settings
                 .keymap
                 .as_ref()
-                .map(|target| scopes.keymap.prepare(hal, target))
+                .map(|target| scopes.keymap.prepare(target))
                 .transpose()?,
             keyboard: settings
                 .keyboard
@@ -108,14 +107,6 @@ impl Plan {
                     .execute(hal, plan, &mut touched.options),
             )?;
         }
-        if let Some(plan) = &self.keymap {
-            guard(steps, review)?;
-            stage(
-                steps,
-                "按键映射与宏",
-                scopes.keymap.execute(hal, plan, &mut touched.keymap),
-            )?;
-        }
         Ok(())
     }
     pub(super) fn rollback(
@@ -125,9 +116,6 @@ impl Plan {
         touched: &Touched,
         steps: &mut Vec<ApplyStep>,
     ) {
-        if let Some(plan) = self.keymap.as_ref().filter(|_| touched.keymap) {
-            let _ = stage(steps, "恢复按键映射与宏", scopes.keymap.rollback(hal, plan));
-        }
         if let Some(plan) = self.multi_zone.as_ref().filter(|_| touched.multi_zone) {
             let _ = stage(
                 steps,
@@ -156,19 +144,15 @@ impl Plan {
         if let Some(plan) = &self.perkey {
             scopes.perkey.prepare_candidate(hal, plan)?;
         }
-        if let Some(plan) = &self.keymap {
-            scopes.keymap.prepare_candidate(hal, plan)?;
-        }
         Ok(())
     }
     pub(super) fn commit(
         &self,
-        hal: &Hal,
         scopes: &mut Scopes<'_>,
         steps: &mut Vec<ApplyStep>,
     ) -> Result<()> {
         if let Some(plan) = &self.keymap {
-            stage(steps, "提交映射与程序监听", scopes.keymap.commit(hal, plan))?;
+            stage(steps, "提交按键映射与宏", scopes.keymap.commit(plan))?;
         }
         Ok(())
     }

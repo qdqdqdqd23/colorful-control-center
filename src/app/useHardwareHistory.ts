@@ -6,12 +6,32 @@ export const MONITORING_HISTORY_MS = 5 * 60_000;
 export const HARDWARE_HISTORY_GAP_MS = 5_000;
 export const CPU_READING_MAX_AGE_MS = 2_500;
 const STALE_MS = 3_000;
+const measuredReading = (value: number | null | undefined) =>
+  value != null && Number.isFinite(value) && value >= 0 ? value : null;
 
 export function freshCpuReading(sample: HardwareSnapshot | null) {
   const reading = sample?.cpuUtility;
   if (!sample || !reading) return null;
   const age = sample.sampledAtMs - reading.sampledAtMs;
   return age >= 0 && age <= CPU_READING_MAX_AGE_MS ? reading : null;
+}
+
+/** 当前效用样本有效时优先取本次估算，仅频率缺失时沿用 2.5 秒内最近有效值。 */
+export function cpuFrequencyReading(live: HardwareSnapshot | null, samples: readonly HardwareSnapshot[]): number | null {
+  if (!live) return null;
+  const current = freshCpuReading(live);
+  if (!current) return null;
+  const measured = measuredReading(current.clockMhz);
+  if (measured !== null) return measured;
+  for (let index = samples.length - 1; index >= 0; index--) {
+    const reading = freshCpuReading(samples[index]);
+    if (!reading) return null;
+    const age = live.sampledAtMs - reading.sampledAtMs;
+    if (age < 0 || age > CPU_READING_MAX_AGE_MS) return null;
+    const frequency = measuredReading(reading.clockMhz);
+    if (frequency !== null) return frequency;
+  }
+  return null;
 }
 
 interface History {
@@ -114,18 +134,11 @@ function connect() {
 export function useHardwareMonitoring(active: boolean) {
   useEffect(() => {
     if (!active) return;
-    let stop: (() => void) | undefined;
-    const syncVisibility = () => {
-      if (document.visibilityState !== "visible") { stop?.(); stop = undefined; }
-      else stop ??= connect();
-    };
-    reconnect = () => { stop?.(); stop = undefined; syncVisibility(); };
-    document.addEventListener("visibilitychange", syncVisibility);
-    syncVisibility();
+    let stop = connect();
+    reconnect = () => { stop(); stop = connect(); };
     return () => {
-      document.removeEventListener("visibilitychange", syncVisibility);
       reconnect = undefined;
-      stop?.();
+      stop();
     };
   }, [active]);
 }
@@ -143,15 +156,15 @@ export const useHardwareStatus = (active: boolean) => useMonitoring(active, () =
 export const usePlatformPower = (active: boolean) =>
   useMonitoring(active, () => history.live && !status.stale && status.error === null
     ? history.live.platformPower : unavailablePlatformPower, unavailablePlatformPower);
-const measuredReading = (value: number | null | undefined) =>
-  value != null && Number.isFinite(value) && value >= 0 ? value : null;
 const gpuModel = (name: string | null | undefined) => name?.trim().replace(/^nvidia\s+/i, "").toLowerCase();
 export function useTuningReadings(active: boolean, kind: "cpu" | "gpu", hardwareName: string | null, gpuId: string | null) {
   const sample = useMonitoring(active, () => !status.stale && status.error === null ? history.live : null, null);
+  const samples = useMonitoring(active, () => !status.stale && status.error === null ? history.samples : emptyHistory.samples,
+    emptyHistory.samples);
   if (kind === "cpu") {
     const power = sample?.cpuPackagePower;
     return {
-      frequencyMhz: measuredReading(freshCpuReading(sample)?.clockMhz),
+      frequencyMhz: cpuFrequencyReading(sample, samples),
       powerW: measuredReading(power?.kind === "measured" ? power.watts : null),
     };
   }

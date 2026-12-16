@@ -12,7 +12,7 @@ pub use fonts::list as list_fonts;
 use model::Preferences;
 pub(crate) use placement::save as save_window_placement;
 use serde::Serialize;
-pub use startup::{create_window, prepare_windows};
+pub(crate) use startup::{bind_window, initialize, prepare_main};
 use std::{path::PathBuf, sync::Mutex};
 use tauri::{AppHandle, Manager};
 

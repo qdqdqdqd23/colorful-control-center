@@ -8,6 +8,12 @@ pub(crate) struct Limits {
     pub pl2_w: f64,
 }
 
+impl Limits {
+    pub(super) fn valid_baseline(self) -> bool {
+        self.pl1_w > 0.0 && self.pl1_w <= self.pl2_w
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct Cpu {
@@ -88,6 +94,11 @@ pub(crate) struct View {
 
 impl View {
     pub(super) fn from_hardware(hardware: Hardware, platform: Sample, status: Status) -> Self {
+        let gpu_issue = hardware.gpu_issue.or_else(|| {
+            let gpu = hardware.gpu.as_ref()?;
+            let range = gpu.min_mw?..=gpu.max_mw?;
+            (!range.contains(&gpu.requested_mw?)).then(|| "独显当前请求值超出可恢复范围".into())
+        });
         Self {
             ac_online: hardware.ac_online,
             mode: hardware.mode,
@@ -95,7 +106,7 @@ impl View {
             cpu_issue: hardware.cpu_issue,
             cpu_access_denied: hardware.cpu_access_denied,
             gpu: hardware.gpu,
-            gpu_issue: hardware.gpu_issue,
+            gpu_issue,
             gpu_access_denied: hardware.gpu_access_denied,
             platform,
             status,

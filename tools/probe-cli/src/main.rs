@@ -1,6 +1,6 @@
 //! ccc-probe — Phase 0 硬件探测 CLI。
 //! 子命令：
-//!   dchu                  InsydeDCHU 能力报告（无管理员，纯只读）
+//!   dchu                  DCHU 能力报告（纯只读）
 //!   info                  CPUID 信息（无管理员）
 //!   status                PawnIO 驱动安装状态
 //!   pl                    读 0x610/0x606 解码 PL1/PL2/锁位（需管理员）
@@ -28,9 +28,9 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
-    /// InsydeDCHU 能力报告（无管理员，纯只读）
+    /// DCHU 能力报告（纯只读）
     Dchu,
-    /// InsydeDCHU cmd12/13 包转储（风扇表结构取证）
+    /// DCHU cmd12/13 包转储（风扇表结构取证）
     DchuPkg,
     /// CPUID 信息
     Info,

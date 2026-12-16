@@ -39,14 +39,14 @@ export function BatterySettings({ active, revision: refreshRevision, onPolicyCha
   };
   return <>
     <GroupCard aria-label={BATTERY_TITLE} className="ccc-battery-stage">
-      <div className="ccc-battery-scene">
+      {active && <div className="ccc-battery-scene">
         <TelemetryBackdrop color="var(--ccc-battery-stage-ink)" />
         <div className="ccc-battery-tools">
           <Button icon="refresh" variant="ghost" size="icon-compact" aria-label="重新读取电池" disabled={busy} onClick={reread} />
         </div>
         <BatteryOverview profile={profile} loaded={loaded} />
         {error && <p className="ccc-control-error" role="alert">{error}</p>}
-      </div>
+      </div>}
       <div className="ccc-battery-settings-band">
         {profile && charge && values
           ? <ChargeControls profile={profile} charge={charge} values={values} editing={editing} disabled={busy || !canWrite} onChange={update} />

@@ -124,7 +124,7 @@ fn capability(app: &AppHandle, scope: Scope, facts: &Facts) -> Result<String> {
                 .read_profile(&hal),
         ),
         Scope::FnLock => fn_lock_identity(app, &hal),
-        Scope::Mappings => app.state::<keymap::Controller>().hotkey_identity(&hal),
+        Scope::Mappings => app.state::<keymap::Controller>().hotkey_identity(),
         Scope::OpenConsole => Ok("main-window".into()),
         Scope::SystemRecovery => super::system_recovery::identity(),
         Scope::PanelEvent => super::panel_event::identity(&hal),
@@ -337,20 +337,19 @@ pub(super) fn execute(app: &AppHandle, action: Action, expected: &str) -> Result
         Action::ToggleMappings => {
             let enabled = app
                 .state::<keymap::Controller>()
-                .toggle_owned(&hal, expected)?;
+                .toggle_owned(expected)?;
             Ok(osd::Message::result(
                 "按键映射",
                 if enabled {
-                    "已开启已接管设备的映射"
+                    "已开启应用内键鼠映射"
                 } else {
-                    "已关闭已接管设备的映射"
+                    "已关闭应用内键鼠映射"
                 },
             ))
         }
         Action::OpenControlCenter => {
             require("main-window".into(), expected)?;
-            let handle = app.clone();
-            app.run_on_main_thread(move || crate::tray::show_main(&handle))?;
+            crate::window_lifecycle::request(app);
             Ok(osd::Message::result("主窗口", "已请求显示窗口"))
         }
     }?;

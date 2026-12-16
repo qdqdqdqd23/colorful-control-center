@@ -114,10 +114,7 @@ export function captureProfileInputs(data, settings) {
   if (touchpad.devices.length && (touchpad.saved > 1 || touchpad.enabled === null)) throw new Error("触摸板状态或偏好未知，无法捕获");
   settings.touchpad = touchpad.devices.length ? { devices: touchpad.devices, enabled: touchpad.enabled, savedEnabled: touchpad.saved !== 0 } : null;
   if (data.keymap) {
-    if (!data.keymap.configuration || data.keymap.recoveryRequired) throw new Error("映射来源不可读或上次操作待恢复，无法捕获");
     const configuration = structuredClone(data.keymap.configuration);
-    configuration.devices = configuration.devices.filter(device => !data.keymapOwned || data.keymapOwned.includes(device.device));
-    for (const device of configuration.devices) device.enabled = data.keymap.enabledFlags[device.device === "keyboard" ? 0 : 1] === 1;
-    settings.keymap = { configuration, programsEnabled: data.keymap.programs.running };
+    settings.keymap = { configuration };
   }
 }

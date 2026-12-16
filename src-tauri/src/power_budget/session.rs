@@ -146,10 +146,11 @@ impl Engine {
             self.end(device, &reason)?;
             bail!(self.detail.clone().unwrap_or(reason));
         }
-        self.feedback = pending
-            .request
-            .average_target_w
-            .map(|_| Feedback::new(Instant::now()));
+        self.feedback = pending.request.average_target_w.map(|_| {
+            device.reset_sampling();
+            device.sample();
+            Feedback::new(Instant::now())
+        });
         self.stage = Stage::Running;
         self.detail = None;
         Ok(())
@@ -260,8 +261,8 @@ fn require_platform(device: &mut impl Device, request: &Request) -> Result<()> {
     if request.average_target_w.is_none() {
         return Ok(());
     }
-    match device.sample() {
-        Sample::Measured { watts } if watts.is_finite() && watts > 0.0 => Ok(()),
+    match device.preview_sample() {
+        Sample::Measured { watts, .. } if watts.is_finite() && watts > 0.0 => Ok(()),
         Sample::Sampling => bail!("平台功耗采样中，请在取得读数后重试"),
         Sample::AccessDenied => bail!("读取平台功耗需要管理员权限"),
         _ => bail!("缺少有效的平台功耗读数，无法启用平均目标"),

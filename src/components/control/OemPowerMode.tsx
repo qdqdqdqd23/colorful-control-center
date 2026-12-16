@@ -14,6 +14,7 @@ const modeLabel = (mode: number) => OEM_POWER_MODES[mode] ?? "未知";
 
 export function OemPowerMode({ active, revision, onSettled }: { active: boolean; revision: number; onSettled: () => void }) {
   const model = useOemPowerMode(active, revision, onSettled);
+  if (!active) return null;
   const { profile, pending, reading, error, readValid } = model;
   const currentMode = readValid ? profile?.currentMode : undefined;
   const currentName = currentMode === undefined ? undefined : OEM_POWER_MODES[currentMode];

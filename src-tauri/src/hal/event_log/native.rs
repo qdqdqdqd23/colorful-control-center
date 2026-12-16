@@ -11,7 +11,6 @@ const EVENTLOG_FORWARDS_READ: u32 = 4;
 
 pub(crate) fn ensure_log(name: &str) -> Result<()> {
     let key_name = match name {
-        "System" => w!("SYSTEM\\CurrentControlSet\\Services\\EventLog\\System"),
         "OutLog" => w!("SYSTEM\\CurrentControlSet\\Services\\EventLog\\OutLog"),
         "PowerBiosServerLog" => {
             w!("SYSTEM\\CurrentControlSet\\Services\\EventLog\\PowerBiosServerLog")
@@ -85,14 +84,6 @@ impl Log {
         let (next, events) = parse(&buffer[..bytes], self.cursor)?;
         self.cursor = next;
         Ok(events)
-    }
-    pub fn discard_pending(&mut self) -> Result<()> {
-        let (oldest, end) = self.extent()?;
-        if self.cursor < oldest || self.cursor > end {
-            bail!("事件日志已清空或覆盖，订阅停止");
-        }
-        self.cursor = end;
-        Ok(())
     }
     fn read(&self, buffer: &mut Vec<u8>) -> Result<usize> {
         loop {

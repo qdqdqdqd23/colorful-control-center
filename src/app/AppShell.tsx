@@ -10,6 +10,7 @@ import { pageTitle, workspaceLocationKey, type PageId, type WorkspaceLocation } 
 import { SideNav } from "./SideNav";
 import type { PreferencesModel } from "./useAppPreferences";
 import { WindowControls } from "./WindowControls";
+import { useWindowActivity } from "./useWindowActivity";
 
 interface AppShellProps {
   location: WorkspaceLocation;
@@ -30,15 +31,16 @@ const getCompact = () => compactQuery.matches;
 export function AppShell({ location, onPageChange, globalInfo, preferences, children }: AppShellProps) {
   const { page } = location;
   const scrollKey = workspaceLocationKey(location);
+  const visible = useWindowActivity();
   const viewport = useRef<HTMLDivElement>(null);
   const positions = useRef(new Map<string, number>());
   const [showBackToTop, setShowBackToTop] = useState(false);
   useLayoutEffect(() => {
     const element = viewport.current;
-    if (!element) return;
+    if (!element || !visible) return;
     element.scrollTo({ top: positions.current.get(scrollKey) ?? 0, behavior: "instant" });
     setShowBackToTop(element.scrollTop > 0);
-  }, [scrollKey]);
+  }, [scrollKey, visible]);
   const [collapsed, setCollapsed] = useState(() => localStorage.getItem(SIDEBAR_STORAGE_KEY) === "true");
   const compact = useSyncExternalStore(subscribeCompact, getCompact);
   const folded = compact || collapsed;
@@ -67,6 +69,7 @@ export function AppShell({ location, onPageChange, globalInfo, preferences, chil
       <ScrollArea as="main" surface="workspace" className="ccc-workspace" aria-label={pageTitle(page)} viewportRef={viewport}
         overlay={showBackToTop && <BackToTopButton viewportRef={viewport} />}
         onScroll={event => {
+          if (!visible) return;
           const top = event.currentTarget.scrollTop;
           positions.current.set(scrollKey, top);
           setShowBackToTop(top > 0);

@@ -53,7 +53,7 @@ test("屏显从同一应用字体资源加载中英文", async ({ page }) => {
     revision: 1, visible: true, message: { title: "屏幕亮度", detail: "Display brightness" },
     appearance: window.__uiFixture.preferences
   };` });
-  await page.goto("/?surface=osd");
+  await page.goto("/osd.html");
   const expectFont = await fontInspector(page);
   await expectFont(".ccc-osd-content strong", "WenQuanYi Zen Hei");
   await expectFont(".ccc-osd-content p", "WenQuanYi Zen Hei");

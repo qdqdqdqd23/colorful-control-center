@@ -9,7 +9,6 @@ pub(super) fn transact(
 ) -> Result<Outcome> {
     let mut devices = devices.scopes(hal, gpu)?;
     let mut initial = if settings.perkey_lighting.is_some()
-        || settings.keymap.is_some()
         || settings.lan_policy.is_some()
         || settings.gpu_power.is_some()
         || settings.oem_power_mode.is_some()
@@ -127,7 +126,6 @@ fn finish_sessions(devices: &mut Scopes<'_>, result: &mut Result<Outcome>) {
     let success = result.as_ref().is_ok_and(|outcome| outcome.targets_applied);
     for (name, finish) in [
         ("恢复逐键按键响应", devices.perkey.finish(success)),
-        ("恢复程序宏监听", devices.keymap.finish(success)),
         ("网络授权收尾", devices.lan.finish().map(|_| false)),
         ("独显授权收尾", devices.mode.finish().map(|_| false)),
     ] {

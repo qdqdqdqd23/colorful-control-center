@@ -8,6 +8,7 @@ Status: implemented
 
 ## 决定
 
+- 2026-12-16：Windows GNU 的库测试还直接导入 `WebView2Loader.dll`，缺失时在进入测试前报 `0xc0000135`。`tauri-build` 只把当前架构的加载器放在构建配置根目录，测试可执行文件在 `deps`。构建脚本复用 Tauri 产物，将同一份加载器同步至测试目录，并跟踪目标文件缺失或变化；不修改系统目录或 PATH，不另行下载或维护 DLL。
 - Windows 清单由 src-tauri/windows.manifest.xml 唯一拥有，保留 Tauri 默认 Common Controls v6 内容。Tauri 继续生成图标/版本资源；关闭其内置清单，使用已在依赖图中的 embed-resource 将单独清单资源链接到所有目标，避免资源重复和复制两份清单。
 - 先运行生产 crate 的聚焦内存测试及 --list，验证测试 exe 实际加载，不初始化硬件或 UI。
 - 隔离监护测试只替换传感输入和恢复出口，复用生产状态机与管道传输；以本地临时目录记录模拟恢复，不加载 OEM DLL、不运行桌面应用、不写真实配置。

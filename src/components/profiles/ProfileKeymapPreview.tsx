@@ -9,7 +9,7 @@ export function ProfileKeymapPreview({ target }: { target: KeymapTarget }) {
     <div className="ccc-profile-values"><h3 className="ccc-icon-title"><Icon name="keyboard" />按键映射与宏</h3>
       <FactList compact facts={target.configuration.devices.map(device => ({ label: KEYMAP_DEVICE_LABELS[device.device],
         value: `${device.enabled ? "启用" : "关闭"} · ${device.bindings.length} 项映射` }))} />
-      <p className="ccc-control-caption">{target.programsEnabled ? "全部设置成功后启用程序宏监听，需保持应用运行" : "不启用程序宏监听，保留宏配置"}</p>
+      <p className="ccc-control-caption">应用后由本软件用户态映射引擎执行，需保持应用运行</p>
     </div>
     <div className="ccc-profile-values">{target.configuration.devices.map(device => <div className="ccc-profile-values" key={device.device}>
       <svg viewBox="0 0 210 50" role="img" aria-label={`${KEYMAP_DEVICE_LABELS[device.device]}映射范围`}>

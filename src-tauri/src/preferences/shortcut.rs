@@ -120,29 +120,18 @@ pub fn plugin() -> tauri::plugin::TauriPlugin<tauri::Wry> {
             {
                 return;
             }
-            if let Err(error) = toggle(app) {
-                let message = format!("全局快捷键执行失败：{error:#}");
-                log::error!("{message}");
-                app.state::<super::Controller>()
-                    .report(Some(message.clone()));
-                if let Err(error) = app.emit("preferences-error", message) {
-                    log::error!("无法报告快捷键错误：{error}");
+            let app = app.clone();
+            tauri::async_runtime::spawn_blocking(move || {
+                if let Err(error) = crate::window_lifecycle::toggle(&app) {
+                    let message = format!("全局快捷键执行失败：{error:#}");
+                    log::error!("{message}");
+                    app.state::<super::Controller>()
+                        .report(Some(message.clone()));
+                    if let Err(error) = app.emit("preferences-error", message) {
+                        log::error!("无法报告快捷键错误：{error}");
+                    }
                 }
-            }
+            });
         })
         .build()
-}
-
-fn toggle(app: &AppHandle) -> Result<()> {
-    let window = app
-        .get_webview_window("main")
-        .ok_or_else(|| anyhow!("主窗口不可用"))?;
-    if window.is_visible()? && !window.is_minimized()? && window.is_focused()? {
-        window.hide()?;
-    } else {
-        window.show()?;
-        window.unminimize()?;
-        window.set_focus()?;
-    }
-    Ok(())
 }

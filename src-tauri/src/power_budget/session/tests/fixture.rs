@@ -5,6 +5,7 @@ use crate::power_budget::{
 };
 use anyhow::{Result, anyhow, bail, ensure};
 use std::{
+    collections::VecDeque,
     path::PathBuf,
     time::{Duration, Instant},
 };
@@ -30,6 +31,13 @@ pub(super) fn average(pl1: f64, pl2: f64) -> Request {
     }
 }
 
+pub(super) fn sample(watts: f64, seconds: u64) -> Sample {
+    Sample::Measured {
+        watts,
+        elapsed: Duration::from_secs(seconds),
+    }
+}
+
 #[derive(Debug, PartialEq)]
 pub(super) enum Write {
     Cpu(Limits),
@@ -47,6 +55,7 @@ pub(super) struct Fake {
     pub resets: u32,
     pub writes: Vec<Write>,
     pub gpu_fault_after_write: bool,
+    pub gpu_readbacks: VecDeque<u32>,
     pub external_gpu_race: bool,
     pub cpu_restore_fault: bool,
 }
@@ -72,7 +81,7 @@ impl Default for Fake {
                 }),
                 ..Hardware::default()
             },
-            sample: Sample::Measured { watts: 100.0 },
+            sample: sample(100.0, 1),
             inspections: 0,
             unplug_on_inspection: None,
             corrupt_journal_on_inspection: None,
@@ -80,6 +89,7 @@ impl Default for Fake {
             resets: 0,
             writes: Vec::new(),
             gpu_fault_after_write: false,
+            gpu_readbacks: VecDeque::new(),
             external_gpu_race: false,
             cpu_restore_fault: false,
         }
@@ -111,6 +121,9 @@ impl Device for Fake {
         }
         Ok(self.hw.clone())
     }
+    fn preview_sample(&mut self) -> Sample {
+        self.sample()
+    }
     fn sample(&mut self) -> Sample {
         self.samples += 1;
         self.sample
@@ -137,7 +150,7 @@ impl Device for Fake {
         Ok(())
     }
 
-    fn set_gpu(&mut self, id: &str, expected_mw: u32, target_mw: u32) -> Result<()> {
+    fn set_gpu(&mut self, id: &str, expected_mw: u32, target_mw: u32) -> Result<u32> {
         if std::mem::take(&mut self.external_gpu_race) {
             self.gpu().requested_mw = Some(target_mw);
             return Err(NotWritten(anyhow!("外部程序先设置了同一目标")).into());
@@ -146,12 +159,13 @@ impl Device for Fake {
             self.gpu().id == id && self.gpu().requested_mw == Some(expected_mw),
             "GPU CAS"
         );
-        self.gpu().requested_mw = Some(target_mw);
+        let actual = self.gpu_readbacks.pop_front().unwrap_or(target_mw);
+        self.gpu().requested_mw = Some(actual);
         self.writes.push(Write::Gpu(target_mw));
         if std::mem::take(&mut self.gpu_fault_after_write) {
             bail!("GPU 测试回读失败");
         }
-        Ok(())
+        Ok(actual)
     }
 }
 
@@ -197,6 +211,6 @@ impl Rig {
     }
 
     pub fn measured(&mut self, seconds: u32, watts: f64) {
-        self.ticks(seconds, Sample::Measured { watts });
+        self.ticks(seconds, sample(watts, 1));
     }
 }

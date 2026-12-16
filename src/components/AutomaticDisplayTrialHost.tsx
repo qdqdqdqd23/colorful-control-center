@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import { onAutomaticDisplayTrial } from "../api/client";
+import { useWindowActivity } from "../app/useWindowActivity";
 import { refreshAutomaticDisplayTrial, resolveAutomaticDisplayTrial, useAutomaticDisplayTrial } from "../app/automatic-display-trial";
 import { Button } from "./Button";
 import { OemConflictAction } from "./OemConflictAction";
@@ -10,7 +11,9 @@ export function AutomaticDisplayTrialHost() {
   const { pending, busy, error, readError } = useAutomaticDisplayTrial();
   const conflict = useOemConflict();
   const region = useRef<HTMLDivElement>(null);
+  const visible = useWindowActivity();
   useEffect(() => {
+    if (!visible) return;
     let disposed = false, polling = false, timer: ReturnType<typeof setTimeout> | undefined;
     let unlisten: (() => void) | undefined;
     const poll = async () => {
@@ -22,7 +25,7 @@ export function AutomaticDisplayTrialHost() {
       .then(stop => { if (disposed) stop(); else { unlisten = stop; void poll(); } })
       .catch(() => { void poll(); });
     return () => { disposed = true; if (timer) clearTimeout(timer); unlisten?.(); };
-  }, []);
+  }, [visible]);
   useEffect(() => { if (pending?.trialId != null) region.current?.focus(); }, [pending?.trialId]);
   if (!pending) return null;
   const before = pending.before[0], target = pending.targets[0];

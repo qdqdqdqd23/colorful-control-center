@@ -82,6 +82,15 @@
     color-mix(in srgb, var(--ccc-hardware-art-board) 48%, var(--ccc-text)));
   --ccc-storage-ink: light-dark(var(--ccc-hardware-art-board),
     color-mix(in srgb, var(--ccc-hardware-art-board) 31%, var(--ccc-text)));
+  /* 磁盘卷占用环六档色，由既有语义色与自绘材质派生，在卡片表面保持可读对比度。 */
+  --ccc-storage-usage-low: light-dark(
+    color-mix(in srgb, var(--ccc-fact-success) 82%, var(--ccc-hardware-art-edge)),
+    color-mix(in srgb, var(--ccc-fact-success) 86%, var(--ccc-hardware-art-edge)));
+  --ccc-storage-usage-normal: var(--ccc-storage-ink);
+  --ccc-storage-usage-moderate: light-dark(var(--ccc-display-art-blue), var(--ccc-display-art-ice));
+  --ccc-storage-usage-elevated: var(--ccc-chart-warning);
+  --ccc-storage-usage-warning: var(--ccc-fact-warning);
+  --ccc-storage-usage-critical: var(--ccc-chart-alert);
   --ccc-battery-stage-ink: light-dark(var(--ccc-hardware-art-board),
     color-mix(in srgb, var(--ccc-hardware-art-board) 30%, var(--ccc-text)));
   --ccc-peripheral-receiver-ink: light-dark(

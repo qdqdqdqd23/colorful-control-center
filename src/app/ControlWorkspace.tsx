@@ -33,6 +33,7 @@ interface ControlWorkspaceProps {
 }
 
 export function ControlWorkspace({ active, inventory }: ControlWorkspaceProps) {
+  if (!active) return null;
   return <div className="ccc-control" role="region" aria-label="概览">
     <MonitoringStatus active={active} />
     <OverviewReadings active={active} inventory={inventory} />

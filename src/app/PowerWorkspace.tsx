@@ -11,15 +11,17 @@ import { WindowsPowerRules } from "../components/control/WindowsPowerRules";
 import type { HardwareWorkspaceProps } from "./useControlModel";
 import { ProfilesWorkspace } from "./ProfilesWorkspace";
 import { POWER_AREAS, type PowerArea } from "./navigation";
+import { useWindowActivity } from "./useWindowActivity";
 
 export function PowerWorkspace({ active, model, area, requestedProfile, onAreaChange }: HardwareWorkspaceProps & {
   area: PowerArea; requestedProfile: { name: string } | null; onAreaChange: (area: PowerArea) => void;
 }) {
+  const visible = useWindowActivity();
   return <div className="ccc-control" data-module-layout="power">
     <Tabs label="电源区域" value={area} onChange={onAreaChange} keepAlive tabs={POWER_AREAS.map(option => {
       const panelActive = active && option.value === area;
       return { ...option, content: <WorkspaceActivity.Provider value={panelActive}>
-        {option.value === "settings" ? <PowerSettings active={panelActive} model={model} />
+        {option.value === "settings" ? <PowerSettings active={visible && panelActive} model={model} />
           : <ProfilesWorkspace active={panelActive} requestedProfile={requestedProfile} onOpenRules={() => onAreaChange("settings")} />}
       </WorkspaceActivity.Provider> };
     })} />

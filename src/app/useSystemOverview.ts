@@ -1,18 +1,9 @@
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useWindowActivity } from "./useWindowActivity";
 import { readGpuDetails, readSystemInventory, type GpuDetails, type SystemInventory } from "../api/client";
 
 const INVENTORY_INTERVAL_MS = 30_000;
 const GPU_DETAILS_INTERVAL_MS = 5_000;
-
-function subscribeToVisibility(notify: () => void) {
-  document.addEventListener("visibilitychange", notify);
-  return () => document.removeEventListener("visibilitychange", notify);
-}
-const getVisibility = () => document.visibilityState === "visible";
-
-export function useOverviewVisible() {
-  return useSyncExternalStore(subscribeToVisibility, getVisibility);
-}
 
 function useOverviewPolling<T>(active: boolean, interval: number | null, read: (first: boolean) => Promise<T>,
   record: (value: T | null) => void) {
@@ -46,7 +37,7 @@ function useOverviewPolling<T>(active: boolean, interval: number | null, read: (
 }
 
 export function useSystemInventory(overview: boolean, tuning: boolean) {
-  const visible = useOverviewVisible();
+  const visible = useWindowActivity();
   const [inventory, setInventory] = useState<SystemInventory | null>(null);
   const readInventory = useCallback((first: boolean) => readSystemInventory(overview && first), [overview]);
   const needsInventory = overview || (tuning && !inventory?.cpu.name);
@@ -57,6 +48,6 @@ export function useSystemInventory(overview: boolean, tuning: boolean) {
 export function useGpuDetails(connectionId: number) {
   const [details, setDetails] = useState<GpuDetails | null>();
   const readDetails = useCallback(() => readGpuDetails(connectionId), [connectionId]);
-  useOverviewPolling<GpuDetails | null>(true, GPU_DETAILS_INTERVAL_MS, readDetails, setDetails);
+  useOverviewPolling<GpuDetails | null>(useWindowActivity(), GPU_DETAILS_INTERVAL_MS, readDetails, setDetails);
   return details;
 }

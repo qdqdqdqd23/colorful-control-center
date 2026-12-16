@@ -1,4 +1,4 @@
-use crate::{assembly, preferences, shutdown, tray};
+use crate::{assembly, preferences, shutdown, window_lifecycle};
 use anyhow::{Context, Result};
 use serde::Serialize;
 use std::{
@@ -121,8 +121,5 @@ fn run(app: &AppHandle, login: bool) {
 fn fail(app: &AppHandle, detail: String) {
     log::error!("[startup] {detail}");
     app.state::<Preparation>().stage(Stage::Failed { detail });
-    let handle = app.clone();
-    if let Err(error) = app.run_on_main_thread(move || tray::show_main(&handle)) {
-        log::error!("[startup] 显示初始化失败详情：{error}");
-    }
+    window_lifecycle::request(app);
 }

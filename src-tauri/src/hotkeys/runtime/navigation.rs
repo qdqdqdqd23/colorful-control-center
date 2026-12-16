@@ -1,19 +1,12 @@
-use super::{AppHandle, Manager, Record, Result, cancelled, keymap, mpsc, publish, store};
+use super::{AppHandle, Manager, Record, Result, cancelled, keymap, mpsc, store};
 use crate::hotkeys::model::{NavigationKind, Status};
-use anyhow::{Context, anyhow, bail};
+use anyhow::{anyhow, bail};
 use std::{
     path::Path,
     sync::{Arc, Mutex},
 };
 use tauri::Emitter;
 
-fn show(app: &AppHandle) -> Result<()> {
-    let window = app.get_webview_window("main").context("主窗口不可用")?;
-    window.show().context("显示主窗口")?;
-    window.unminimize().context("恢复主窗口")?;
-    window.set_focus().context("聚焦主窗口")?;
-    Ok(())
-}
 fn finish(app: &AppHandle, status: &Mutex<Status>, id: u64, result: Result<()>) {
     let Ok(mut state) = status.lock() else {
         log::error!("[hotkeys] 导航状态锁异常");
@@ -62,22 +55,16 @@ pub(super) fn request(
         .queue_navigation(kind)?;
     let handle = app.clone();
     let state = status.clone();
-    if let Err(error) = app.run_on_main_thread(move || {
+    tauri::async_runtime::spawn_blocking(move || {
         let pending = state
             .lock()
             .map(|status| status.navigation_pending(id))
             .unwrap_or(false);
         if pending {
-            let result = show(&handle);
+            let result = crate::window_lifecycle::show(&handle);
             finish(&handle, &state, id, result);
         }
-    }) {
-        if let Ok(mut state) = status.lock() {
-            state.error = Some(format!("请求显示设置区域失败：{error}"));
-        }
-        publish(app, status);
-        return Err(error).context("请求显示设置区域");
-    }
+    });
     Ok(false)
 }
 

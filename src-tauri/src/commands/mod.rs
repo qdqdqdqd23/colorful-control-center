@@ -17,7 +17,7 @@
 //! - `lightbar`：X170独立灯条HID模式、亮度及恢复
 //! - `keyboard`：原厂Fn锁、Win锁和Fn/Win交换设置
 //! - `microphone`：活动录音端点静音、原厂偏好、本会话首次恢复
-//! - `keymap`：FlexiKey映射配置、过滤驱动事务及持久恢复
+//! - `keymap`：应用内键鼠映射配置、执行与宏录制
 //! - `oem_owner`：核验并确认退出原厂 FnKey
 //! - `hotkeys` / `osd`：授权原厂热键策略与只读桌面屏显
 //! - `platform`：PD档位预览/回读/恢复与Deep S5只读状态

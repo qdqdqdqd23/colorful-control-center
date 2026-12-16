@@ -1,4 +1,5 @@
 use super::super::model::{Cpu, Gpu, Hardware, Limits, Preview, Request};
+use crate::hal::nvidia::valid_limit_mw;
 use crate::powerctl::runtime;
 use anyhow::{Context, Result, ensure};
 use serde::{Deserialize, Serialize};
@@ -24,7 +25,7 @@ pub(super) fn validate_request(request: &Request) -> Result<()> {
         );
     }
     if let Some(mw) = request.gpu_limit_mw {
-        ensure!(mw > 0 && mw != u32::MAX, "GPU 请求上限无效");
+        ensure!(valid_limit_mw(mw).is_some(), "GPU 请求上限无效");
     }
     Ok(())
 }
@@ -75,11 +76,13 @@ impl GpuLease {
             "GPU 上限超出驱动可恢复范围"
         );
         ensure!(
-            [Some(self.current), self.attempt]
-                .into_iter()
-                .flatten()
-                .all(|value| value == self.initial || value == target),
+            self.attempt
+                .is_none_or(|value| value == self.initial || value == target),
             "GPU 恢复记录含未授权的目标"
+        );
+        ensure!(
+            valid_limit_mw(self.current).is_some(),
+            "GPU 恢复记录的回读值无效"
         );
         Ok(())
     }
@@ -204,8 +207,7 @@ impl Record {
                 ensure!(
                     cpu.unit == lease.initial.unit
                         && cpu.limits == Cpu::from_raw(cpu.raw, cpu.unit).limits
-                        && cpu.limits.pl1_w > 0.0
-                        && cpu.limits.pl1_w <= cpu.limits.pl2_w,
+                        && cpu.limits.valid_baseline(),
                     "CPU 恢复记录与功耗编码不符"
                 );
                 if !cpu.same_fields(&lease.initial) {

@@ -136,16 +136,12 @@ fn still_current(status: &Mutex<Status>, expected: u64) -> Result<bool> {
 fn show_main(app: &AppHandle, status: &Arc<Mutex<Status>>, expected: u64) -> Result<()> {
     let handle = app.clone();
     let status = status.clone();
-    app.run_on_main_thread(move || {
+    tauri::async_runtime::spawn_blocking(move || {
         let result = (|| -> Result<()> {
             if !still_current(&status, expected)? {
                 return Ok(());
             }
-            let window = handle.get_webview_window("main").context("主窗口不可用")?;
-            window.show().context("显示主窗口")?;
-            window.unminimize().context("恢复主窗口")?;
-            window.set_focus().context("聚焦主窗口")?;
-            Ok(())
+            crate::window_lifecycle::show(&handle)
         })();
         if let Err(error) = result {
             if let Ok(mut value) = status.lock() {
@@ -160,8 +156,8 @@ fn show_main(app: &AppHandle, status: &Arc<Mutex<Status>>, expected: u64) -> Res
             log::warn!("[hotkeys] 低温提醒窗口：{error:#}");
             publish(&handle, &status);
         }
-    })
-    .context("请求显示低温提醒窗口")
+    });
+    Ok(())
 }
 pub(super) fn handle(
     app: &AppHandle,

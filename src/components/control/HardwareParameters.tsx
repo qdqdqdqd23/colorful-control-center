@@ -1,6 +1,6 @@
 import type { GpuClockLimitReason, HardwareSnapshot, SystemInventory } from "../../api/client";
 import { freshCpuReading } from "../../app/useHardwareHistory";
-import { useGpuDetails, useOverviewVisible } from "../../app/useSystemOverview";
+import { useGpuDetails } from "../../app/useSystemOverview";
 import { BYTES_PER_MB, formatCapacity, formatParameter } from "../../lib/format-parameters";
 import { FactList, type Fact } from "../FactList";
 import type { IconName } from "../Icon";
@@ -46,7 +46,7 @@ export function GpuParameters({ live, readingsCurrent }: { live: HardwareSnapsho
       { label: "当前功耗上限", icon: "power", value: formatParameter(current?.powerLimitW, "W", 1) },
     ]} />
     {gpu && !readingsCurrent && <p role="status">GPU 实时读数暂不可用</p>}
-    {current && <VisibleGpuReadings key={current.connectionId} connectionId={current.connectionId} />}
+    {current && <GpuReadings key={current.connectionId} connectionId={current.connectionId} />}
     <ParameterDescriptions items={GPU_SPEC_HELP} />
   </DetailsDialog>;
 }
@@ -67,10 +67,6 @@ const clockLimitLabels: Record<GpuClockLimitReason, string> = {
 function formatLink(generation: number | null, width: number | null) {
   return [generation == null ? null : `PCIe ${generation}.0`, width == null ? null : `×${width}`]
     .filter(Boolean).join(" ") || "未知";
-}
-
-function VisibleGpuReadings({ connectionId }: { connectionId: number }) {
-  return useOverviewVisible() ? <GpuReadings connectionId={connectionId} /> : null;
 }
 
 function GpuReadings({ connectionId }: { connectionId: number }) {

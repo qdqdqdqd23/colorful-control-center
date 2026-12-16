@@ -4,6 +4,7 @@ import { Button } from "./Button";
 import { useToast, type ToastKind } from "./use-toast";
 import { Icon, type IconName } from "./Icon";
 import type { BatteryColdWarning } from "../api/client";
+import { useWindowActivity } from "../app/useWindowActivity";
 
 const STATUS_ICONS: Record<ToastKind, IconName> = {
   info: "info", success: "check-circle", warning: "warning", error: "error",
@@ -16,22 +17,16 @@ function NotificationCenter({ toasts, dismiss, clear, pause, resume }: ReturnTyp
   const close = useRef<HTMLButtonElement>(null);
   const id = useId();
   const primary = toasts[0];
+  const visible = useWindowActivity();
 
   useEffect(() => {
-    const sync = () => {
-      const paused = document.hidden || open || hovered || focused;
-      for (const item of toasts) {
-        if (paused || item.id !== primary.id) pause(item.id);
-        else resume(item.id);
-      }
-    };
-    sync();
-    document.addEventListener("visibilitychange", sync);
-    return () => {
-      document.removeEventListener("visibilitychange", sync);
-      toasts.forEach(item => pause(item.id));
-    };
-  }, [toasts, primary.id, open, hovered, focused, pause, resume]);
+    const paused = !visible || open || hovered || focused;
+    for (const item of toasts) {
+      if (paused || item.id !== primary.id) pause(item.id);
+      else resume(item.id);
+    }
+    return () => toasts.forEach(item => pause(item.id));
+  }, [visible, toasts, primary.id, open, hovered, focused, pause, resume]);
 
   return <>
     <Button variant="ghost" size="compact" className="ccc-notification-trigger" data-kind={primary.kind}

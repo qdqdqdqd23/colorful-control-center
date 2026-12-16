@@ -1,27 +1,12 @@
-use crate::{hal::Hal, keymap};
+use crate::keymap;
 use tauri::Manager;
 #[tauri::command]
 pub(crate) fn preview_keymap_import(json: String) -> Result<keymap::file::File, String> {
     keymap::file::preview(&json).map_err(|e| format!("{e:#}"))
 }
 #[tauri::command]
-pub(crate) async fn retry_keymap_programs(
-    app: tauri::AppHandle,
-    expected_revision: String,
-) -> Result<(), String> {
-    crate::shutdown::blocking(move || {
-        app.state::<keymap::Controller>()
-            .retry_programs(&app.state::<Hal>(), &expected_revision)
-    })
-    .await
-    .map_err(|e| e.to_string())?
-    .map_err(|e| format!("{e:#}"))
-}
-#[tauri::command]
-pub(crate) async fn read_keymap(app: tauri::AppHandle) -> Result<Option<keymap::Profile>, String> {
-    crate::shutdown::blocking(move || {
-        app.state::<keymap::Controller>().read(&app.state::<Hal>())
-    })
+pub(crate) async fn read_keymap(app: tauri::AppHandle) -> Result<keymap::Profile, String> {
+    crate::shutdown::blocking(move || app.state::<keymap::Controller>().read())
     .await
     .map_err(|e| e.to_string())?
     .map_err(|e| format!("{e:#}"))
@@ -33,20 +18,7 @@ pub(crate) async fn apply_keymap(
 ) -> Result<(), String> {
     crate::shutdown::blocking(move || {
         app.state::<keymap::Controller>()
-            .apply(&app.state::<Hal>(), &request)
-    })
-    .await
-    .map_err(|e| e.to_string())?
-    .map_err(|e| format!("{e:#}"))
-}
-#[tauri::command]
-pub(crate) async fn restore_keymap(
-    app: tauri::AppHandle,
-    expected_revision: String,
-) -> Result<(), String> {
-    crate::shutdown::blocking(move || {
-        app.state::<keymap::Controller>()
-            .restore(&app.state::<Hal>(), &expected_revision)
+            .apply(&request)
     })
     .await
     .map_err(|e| e.to_string())?

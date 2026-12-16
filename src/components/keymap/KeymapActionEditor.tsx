@@ -9,13 +9,11 @@ import { TextMacroEditor } from "./TextMacroEditor";
 
 const ACTIONS = [{ value: "keys", label: "按键与鼠标宏" }, { value: "text", label: "发送文本" },
   { value: "launch", label: "启动程序" }, { value: "disable", label: "禁用按键" }];
-function newAction(kind: string, configuration: KeymapConfiguration): KeymapAction {
+function newAction(kind: string): KeymapAction {
   if (kind === "keys") return { kind, steps: [{ kind: "key", scanCode: 30, pressed: true, delayAfterMs: 0 }, { kind: "key", scanCode: 30, pressed: false, delayAfterMs: 0 }] };
   if (kind === "text") return { kind, text: "", before: [], after: [] };
   if (kind === "launch") {
-    const used = new Set(configuration.devices.flatMap(device => device.bindings.flatMap(binding => binding.action.kind === "launch" ? [binding.action.eventId] : [])));
-    let eventId = 256; while (used.has(eventId) && eventId < 65535) eventId++;
-    return { kind, path: "", eventId };
+    return { kind, path: "" };
   }
   return { kind: "disable" };
 }
@@ -33,7 +31,7 @@ export function KeymapActionEditor({ active, binding, device, configuration, dis
     <label className="ccc-keymap-field">触发按键 <Select label="触发按键" value={String(binding.trigger)} options={options.length ? options : KEY_OPTIONS}
       disabled={locked} onChange={value => onChange({ ...binding, trigger: Number(value) })} /></label>
     <label className="ccc-keymap-field">执行动作 <Select label="执行动作" value={action.kind} options={ACTIONS} disabled={locked}
-      onChange={kind => onChange({ ...binding, action: newAction(kind, configuration) })} /></label>
+      onChange={kind => onChange({ ...binding, action: newAction(kind) })} /></label>
     {action.kind === "disable" && <span className="ccc-control-caption is-warn">应用后禁用此按键</span>}
     {action.kind === "keys" && <>
       <MacroRecorder active={active} disabled={disabled} onRecordingChange={onRecordingChange}

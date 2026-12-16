@@ -41,15 +41,17 @@ impl Feedback {
         current: Limits,
         ceiling: Limits,
     ) -> Result<Option<Decision>> {
-        let elapsed = now.saturating_duration_since(self.last);
+        let waited = now.saturating_duration_since(self.last);
         self.last = now;
-        ensure!(elapsed <= MAX_GAP, "平台功耗采样中断，已停止平均目标调节");
-        let watts = match sample {
-            Sample::Measured { watts } if watts.is_finite() && watts > 0.0 => watts,
+        ensure!(waited <= MAX_GAP, "平台功耗采样中断，已停止平均目标调节");
+        let (watts, elapsed) = match sample {
+            Sample::Measured { watts, elapsed } if watts.is_finite() && watts > 0.0 => {
+                (watts, elapsed)
+            }
             Sample::Measured { .. } => bail!("平台上报了无效功耗，已停止调节"),
             Sample::AccessDenied => bail!("平台功耗采样失去访问权限"),
             Sample::Unavailable | Sample::Sampling => {
-                let since = self.missing_since.get_or_insert(now - elapsed);
+                let since = self.missing_since.get_or_insert(now - waited);
                 ensure!(
                     now.duration_since(*since) < MAX_GAP,
                     "平台功耗持续缺测，已停止调节"

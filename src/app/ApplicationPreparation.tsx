@@ -5,6 +5,7 @@ import { Button } from "../components/Button";
 import { Progress } from "../components/Progress";
 import type { PreferencesModel } from "./useAppPreferences";
 import { WindowControls } from "./WindowControls";
+import { useWindowActivity } from "./useWindowActivity";
 
 export interface PreparationFailure {
   title: string;
@@ -17,12 +18,14 @@ export interface PreparationFailure {
 function PreparationTime({ running }: { running: boolean }) {
   const [started] = useState(() => performance.now());
   const [elapsed, setElapsed] = useState(0);
+  const visible = useWindowActivity();
   useEffect(() => {
-    if (!running) return;
+    if (!visible || !running) return;
     const update = () => setElapsed(Math.floor((performance.now() - started) / 1000));
+    update();
     const timer = window.setInterval(update, 1000);
     return () => window.clearInterval(timer);
-  }, [running, started]);
+  }, [running, started, visible]);
   return <p className="ccc-preparation-time">
     已用时 {Math.floor(elapsed / 60)}:{String(elapsed % 60).padStart(2, "0")}
   </p>;

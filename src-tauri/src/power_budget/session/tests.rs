@@ -88,6 +88,12 @@ fn invalid_requests_fail_and_unavailable_gpu_request_is_never_replaced_by_enforc
     for request in invalid {
         assert!(rig.engine.preview(&mut rig.device, request).is_err());
     }
+    rig.device.gpu().requested_mw = Some(135_000);
+    assert!(
+        rig.engine
+            .preview(&mut rig.device, request(None, Some(80_000)))
+            .is_err()
+    );
     rig.device.gpu().requested_mw = None;
     assert!(
         rig.engine

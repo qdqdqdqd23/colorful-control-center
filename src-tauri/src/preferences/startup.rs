@@ -2,52 +2,50 @@ use super::{Controller, desktop, placement};
 use anyhow::Result;
 use tauri::{AppHandle, Manager, utils::config::WindowConfig};
 
-pub fn prepare_windows(context: &mut tauri::Context<tauri::Wry>, main_class: &str) -> Vec<WindowConfig> {
-    context
-        .config_mut()
-        .app
-        .windows
-        .iter_mut()
-        .filter_map(|window| {
-            if !window.create {
-                return None;
-            }
-            let mut config = window.clone();
-            if config.label == "main" {
-                config.window_classname = Some(main_class.into());
-            }
-            window.create = false;
-            Some(config)
-        })
-        .collect()
+pub(crate) fn prepare_main(
+    context: &mut tauri::Context<tauri::Wry>,
+    main_class: &str,
+) -> Result<WindowConfig> {
+    let [config] = context.config_mut().app.windows.as_mut_slice() else {
+        anyhow::bail!("需要唯一的主窗口配置");
+    };
+    anyhow::ensure!(config.label == "main", "主窗口配置缺失");
+    config.create = false;
+    config.window_classname = Some(main_class.into());
+    Ok(config.clone())
 }
 
-pub fn create_window(app: &AppHandle, windows: &[WindowConfig]) -> Result<()> {
+pub(crate) fn initialize(app: &AppHandle, config: &WindowConfig, reveal: bool) -> Result<()> {
     let controller = app.state::<Controller>();
-    let settings = controller.snapshot();
-    for config in windows {
-        let config = configure(config, controller.acceleration);
-        let window = tauri::WebviewWindowBuilder::from_config(app, &config)?.build()?;
-        if config.label == "main"
-            && let Err(error) = placement::bind(&window, &config)
-        {
-            log::warn!("[window] 初始化主窗口布局失败：{error:#}");
-        }
+    if let Ok(snapshot) = controller.snapshot()
+        && let Err(error) = desktop::apply(app, &snapshot.settings)
+    {
+        controller.report(Some(format!("启动桌面偏好应用失败：{error:#}")));
     }
-    if let Ok(snapshot) = &settings {
-        if let Err(error) = desktop::apply(app, &snapshot.settings) {
-            controller.report(Some(format!("启动桌面偏好应用失败：{error:#}")));
-        }
+    crate::window_lifecycle::initialize(
+        app,
+        configure(config, controller.acceleration),
+        should_open(controller.snapshot().ok(), reveal),
+    )
+}
+
+pub(super) fn should_open(snapshot: Option<super::Snapshot>, reveal: bool) -> bool {
+    reveal
+        || snapshot.is_none_or(|snapshot| {
+            snapshot.desktop_error.is_some() || !snapshot.settings.start_minimized
+        })
+}
+
+pub(crate) fn bind_window(window: &tauri::WebviewWindow, config: &WindowConfig) {
+    if let Err(error) = placement::bind(window, config) {
+        log::warn!("[window] 初始化主窗口布局失败：{error:#}");
     }
-    let failed = controller
-        .snapshot()
-        .map_or(true, |snapshot| snapshot.desktop_error.is_some());
-    if failed || settings.is_ok_and(|snapshot| !snapshot.settings.start_minimized) {
-        if let Some(window) = app.get_webview_window("main") {
-            window.show()?;
-        }
+    let controller = window.state::<Controller>();
+    if let Ok(snapshot) = controller.snapshot()
+        && let Err(error) = desktop::apply_window(window, &snapshot.settings)
+    {
+        controller.report(Some(format!("启动窗口偏好应用失败：{error:#}")));
     }
-    Ok(())
 }
 
 pub(super) fn configure(config: &WindowConfig, acceleration: bool) -> WindowConfig {

@@ -2,6 +2,8 @@
 
 Status: implemented
 
+> 2026-12-16：下文 DLL 加载与驱动分发策略已由 2026-12-16-native-dchu-transport.md 和 2026-12-15-installer-driver-dependencies.md 取代。
+
 > 2026-12-15 历史范围说明：软件风扇、软件会话、独立风扇监护及相关字段已移除；现行契约见 implemented/architecture/2026-12-15-fan-single-source-refactor.md。
 
 ## 问题

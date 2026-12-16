@@ -210,7 +210,7 @@ impl QuerySupport {
     }
 }
 
-fn valid_limit_mw(value: u32) -> Option<u32> {
+pub(crate) fn valid_limit_mw(value: u32) -> Option<u32> {
     (value > 0 && value != u32::MAX).then_some(value)
 }
 

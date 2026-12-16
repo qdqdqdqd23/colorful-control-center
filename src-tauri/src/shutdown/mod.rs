@@ -146,7 +146,7 @@ fn clean_up(app: &AppHandle) -> i32 {
     }
     if let Some(controller) = app.try_state::<crate::keymap::Controller>() {
         record("停止宏录制", controller.stop_recording().map(|_| ()));
-        record("停止宏监听", controller.release_programs_on_exit());
+        record("停止按键映射", controller.shutdown());
     }
     if let Some(controller) = app.try_state::<crate::lighting::perkey::Controller>() {
         record("停止逐键按键响应", controller.release_on_exit());

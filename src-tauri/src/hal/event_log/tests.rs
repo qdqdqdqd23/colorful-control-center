@@ -31,13 +31,13 @@ fn record(number: u32, source: &str, messages: &[&str]) -> Vec<u8> {
 #[test]
 fn zero_string_driver_events_and_unicode_oem_messages_share_one_decoder() {
     let raw = [
-        record(5, "HKKbdFltr", &[]),
+        record(5, "TestSource", &[]),
         record(6, "PowerBIOSServer_Out", &["Arg001^85", "中文🌈"]),
     ]
     .concat();
     let (next, events) = parse(&raw, 5).unwrap();
     assert_eq!(next, 7);
-    assert_eq!(events[0].source, "HKKbdFltr");
+    assert_eq!(events[0].source, "TestSource");
     assert_eq!(events[0].event_id, 0x40000102);
     assert_eq!(events[0].event_type, 4);
     assert!(events[0].strings.is_empty());
@@ -46,7 +46,7 @@ fn zero_string_driver_events_and_unicode_oem_messages_share_one_decoder() {
 #[test]
 fn rejects_bad_lengths_markers_sequence_and_overlapping_string_offsets() {
     for kind in 0..7 {
-        let mut raw = record(1, "HKKbdFltr", &["text"]);
+        let mut raw = record(1, "TestSource", &["text"]);
         match kind {
             0 => raw[0] = 1,
             1 => raw[4] = 0,
@@ -58,5 +58,5 @@ fn rejects_bad_lengths_markers_sequence_and_overlapping_string_offsets() {
         }
         assert!(parse(&raw, 1).is_err(), "kind {kind}");
     }
-    assert!(parse(&record(u32::MAX, "HKKbdFltr", &[]), u32::MAX).is_err());
+    assert!(parse(&record(u32::MAX, "TestSource", &[]), u32::MAX).is_err());
 }

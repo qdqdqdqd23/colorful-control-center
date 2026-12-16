@@ -10,7 +10,6 @@ mod cpu_utility;
 pub(crate) mod event_log;
 pub mod firmware;
 pub mod key_events;
-pub mod key_filter;
 mod keyboard_inventory;
 mod memory;
 mod monitor;

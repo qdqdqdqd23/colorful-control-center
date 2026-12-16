@@ -10,16 +10,20 @@
 
 - **root\WMI 无任何 OEM 类**（tools/probe/wmi-enum-results.txt，2026-11-12 实测）。
   OEM 的通道不是 WMI，而是：
-- **主通道：`CCDCHUService` 驱动包中的 `InsydeDCHU.dll`（x64）+ 已安装的 `AcpiBridge.sys` 驱动**。
-  应用通过 SCM 读取 `CCDCHUService` 的服务映像路径，只加载其所在目录的 `InsydeDCHU.dll`，
-  不依赖 Control Center 默认安装目录。本机由 Windows Update 提供的 `acpibridge1.inf`
-  将服务映像放在 DriverStore，DLL 位于同目录；该通道依赖 `AcpiBridge` 驱动
-  （实测 Running）与 `CCDCHUService` 服务（实测 Running）。驱动包或服务缺失时，
-  HAL 报告不可用并降级只读。
+- **主通道：内置 Rust 传输 + 系统 AcpiBridge 驱动**。桌面、授权进程和探测工具均不加载 DCHU DLL。
+  仅连接一个在线的 `86994c74-ad43-4812-b7e7-0c420b5c5fd7` 接口。缺失、多个或无法打开时报告组件不可用，不猜测其他目标。
+- 静态参考：[公开的五导出样本](https://github.com/0xpraet0rian/clevo-tempcontrol/blob/main/vendor/InsydeDCHU.dll)，SHA256 `32177B0855490FBDA96C58DA9E84C390348A41325D8CB0CD21C44BADF982B2CE`。仅核对接口，不作为构建输入。
+  读包与写包使用同一 `0x322400` 请求，输入 0x420 字节，前 16 字节为 DSM 标识，偏移 20 为 `_DSM`，24 为命令，28 为参数区长度，30 为缓冲参数，34 起为零填充的 256 字节数据。双向操作从同一次调用的 0x40C 输出容器解析返回参数，不另发一次读请求。
+  内置实现要求 ACPI V1 头、有效长度和唯一参数，包必须恰好 256 字节，整数回执按命令核对。设置走 `0x32240C`，读取要求完整 4096 字节，写入只指定目标偏移和长度。以上是静态核对与隔离测试的契约，实际驱动返回长度和权限仍须独立设备验收。
+- **Windows Update / DriverStore 的同名 DLL 不能替代**：2026-12-15 核对基准机
+  `CCDCHUService` 服务映像所在的 `acpibridge1.inf_amd64_*` 两个 DriverStore 版本以及
+  ControlCenter 根目录的通用版 `InsydeDCHU.dll`，均只导出 `GetDCHU_Data_Buffer`、
+  `GetDCHU_Data_Integer`、`ReadAppSettings`、`SetDCHU_Data`、`WriteAppSettings`，
+  缺少 `SetDCHU_DataEx`。加载通用版会使全部双向包功能不可用。
 - **逐通道控制：cmd4/EC C1**（见 §8）。DSDT 静态确认 C1 命令存在，但已审查固件没有逐通道控制权读回。应用不接管逐通道输出，不提供软件闭环、软件会话或独立风扇监护；风扇调速由固件负责。
 - runtime\WMI 也确认无 TongFang/Uniwill/Insyde 类。
 
-## 2. P/Invoke 签名（DLL 全部导出，x64）
+## 2. 原厂接口对照（历史 ABI，不是运行依赖）
 
 ```c
 int GetDCHU_Data_Integer(int command, int* data);            // 读整数
@@ -39,8 +43,10 @@ int WriteAppSettings(int page, int offset, int length, byte* buffer);
 - ColorfulCenter CC3 的写入走命名管道 `CC3Helper` → helper 服务，但其
   WritePolicy 白名单为空（"EC writer is not enabled"）——CC3 只读不写。
 
-本机实际使用的原生 DLL SHA256 为 `D385DEF14C5AA6CBB8EB60FD34D0EFEB92EAF39E875AB28DE05FE0FDAA7CAB9C`。
-AppX 中同名 DLL 的哈希不同，不能混用返回约定。静态反汇编核对的返回值如下（RVA 相对 DLL ImageBase）：
+历史核对的扩展版原生 DLL 为 `DCHU\InsydeDCHU.dll`，
+SHA256 为 `D385DEF14C5AA6CBB8EB60FD34D0EFEB92EAF39E875AB28DE05FE0FDAA7CAB9C`。
+AppX 中同名 DLL 的哈希不同，DriverStore 与 ControlCenter 根目录的通用版还缺少
+`SetDCHU_DataEx`，都不能混用返回约定。静态反汇编核对的返回值如下（RVA 相对 DLL ImageBase）：
 
 | 导出 / RVA | 本版本返回语义 |
 |---|---|
@@ -51,7 +57,7 @@ AppX 中同名 DLL 的哈希不同，不能混用返回约定。静态反汇编�
 | ReadAppSettings / 0x2F80 | 正常返回整个存储长度 4096，失败返回 0；只向调用者复制请求长度 |
 | WriteAppSettings / 0x3090 | 正常返回 1，失败返回 0；保存字段仍必须回读 |
 
-GetBuffer/SetDataEx 在缓冲负载后额外复制首字节。只分配 256B 会越界；HAL 分配 1025B 内部缓冲，领域只消费 256B，并检查第 256 字节与首字节相同，拒绝 Ex 未填输出。AppSettings 仅有 16 页（0–15），单次访问不跨 256B 页界。
+原厂 GetBuffer/SetDataEx 在缓冲负载后额外复制首字节。只有历史测试桩模拟尾字节；生产路径直接核对驱动返回长度。AppSettings 仅有 16 页（0–15），单次访问不跨 256B 页界。
 能力来源必须区分查询与缓存：FnKey的Features.BIOSSpecialFeature先以SetWMIPackageEx(4,首字节8)取得256B能力包，再写入AppSettings page7。自研由hal/oem_dchu/capabilities唯一执行该只读语义的查询，不依赖原厂预先初始化缓存，也不回写共享page7。直接消费者使用read_bios_capabilities/bios_capabilities；SettingsAccess的逻辑page7视图复用同一实时包，read_settings拒绝把page7当保存事实。失败、空输出和未知版本明确报错，不回退旧缓存或按机型填默认能力。模式表无显式候选时，按原厂WMI16 bit0决定基础四模式；1.0能力字段非零时读取包内值，原厂整数分支不可读时报告未知，不伪装未支持。原厂界面的 DTT 标记来自 WMI96 bit12，已核对固件使用「性能选项与寂静模式」一节的命令门控和驱动状态。
 
 命令返回只证明传输/固件分支完成，不证明 EC 执行或物理效果；例如 cmd121 在 EC 不可用时可返回 Ones，HAL 会拒绝。不得同时把 0 与命令号当成功。
@@ -200,7 +206,7 @@ duty(RPM%) = [0,30,40,45,50,60,70,80,90,100]。
 此分支由 page7 v1 的 [20] bit4（RPM_FanControl）选择，读取时第一表在
 回包 [0..111]、第二表在 [128..239]，与写包第一表 [16..127] 的位置不同。
 原版 `Interface_FanTable.AnalyzFanTable/Fan_to_Buffer` 均使用大端 RPM。
-当前应用按能力选择两点或十级 RPM 分支，后者通过 SetDCHU_DataEx(cmd4) 实现 40/41/42/43。只有 cmd13[50] 的存在位确认的风扇可编辑，四把分别使用固件回报的最大 RPM。
+当前应用按能力选择两点或十级 RPM 分支，后者通过内置双向包命令 cmd4 实现 40/41/42/43。只有 cmd13[50] 的存在位确认的风扇可编辑，四把分别使用固件回报的最大 RPM。
 目标 ID 使用当前 page1[1] 模式：模式编号 0–3 各自对应同编号的 profile，每把加 0x80/0x90/0xA0/0xB0。新编辑温度严格递增，每级真实 RPM 不低于最大转速的 20%（中点取偶数）、单调不降且末级等于最大转速；回降温度为上一级升温阈值加一（首级为 0），回降 RPM 与目标相同。捕获和恢复的固件表保留合法停转级、非整百分比 RPM 与独立回降；静态校验读取结构，写入前另按新编辑规则校验。
 每次写入完整一对表并回读比较；未修改的伴随表和 [1..21]/[82..111] 保护字段保持原字节。失败时恢复被触及表的精确原始字节；需要切档的事务同时恢复模式和保存字段。自定义档内编辑复核即时档位，仅写目标表；选择自定义档时先切换档位，再从固件重新读表并按通道合并目标。普通电源预设切换不重放本地草稿或历史表。应用不提供固定默认曲线恢复，也不写原厂 XML。
 运行时表事务、图形/数值编辑和档案已接入，字节及故障测试为隔离内存传输，不表示真实固件验收完成。
@@ -398,7 +404,7 @@ OEM 的 PL/undervolt 应用是双轨：
 
 ## 12. 本项目使用规则
 
-- 一律经 Rust FFI 封装（`hal::oem_dchu`），禁止其他模块直接加载 DLL。
+- 一律经 `hal::oem_dchu` 内置传输，禁止加载 DCHU DLL 或新增平行驱动入口。
 - 所有写入先校验：风扇强度 ≥20%、PL 35–157W 整数且 PL1≤PL2、核心 −150…+50mV、GT −150…0mV；失败返回原文并尝试恢复。
 - 模块接入点见 AGENTS.md；安全语义见 docs/design.md §4。
 

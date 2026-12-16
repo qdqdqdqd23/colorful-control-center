@@ -63,8 +63,8 @@ export function profileApplicationSteps(data, s) {
     [s.fanMode, "风扇模式"], [s.fanOffsetPct, "风扇加速偏移"],
     [s.batteryCharge ?? s.batteryEnergy, "电池配置"], [s.powerDelivery, "适配器供电档位"], [s.usbPolicy, "外设接口按需休眠"],
     [s.multiZoneLighting, "多区键盘灯效"], [s.lightBar, "独立灯条"], [s.microphones, "麦克风静音"], [s.touchpad, "触摸板开关"], [s.keyboard, "键盘功能"], [s.keyboardLighting, "键盘灯效"],
-    [s.lightingOptions, "灯光策略与外围灯区"], [s.perkeyLighting, "逐键灯效"], [s.keymap, "按键映射与宏"],
-    [s.keymap, "提交映射与程序监听"], [s.display, "显示刷新率复核"], [s.gpuPower, "独显目标复核"], [s.graphicsMode, "显卡模式选择请求（重启后核对）"], [s.gpu, "GPU 偏移"]]
+    [s.lightingOptions, "灯光策略与外围灯区"], [s.perkeyLighting, "逐键灯效"],
+    [s.display, "显示刷新率复核"], [s.gpuPower, "独显目标复核"], [s.graphicsMode, "显卡模式选择请求（重启后核对）"], [s.gpu, "GPU 偏移"], [s.keymap, "提交按键映射与宏"]]
     .filter(([value]) => value != null).map(([, step]) => ({ step, ok: true, message: "已确认" }));
 }
 export function recoverProfileDisplay(data) {

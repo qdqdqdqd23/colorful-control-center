@@ -89,7 +89,7 @@ test("保存失败保留摄像头草稿并可重新确认", async ({ page }) => 
 });
 
 test("摄像头及组合OSD保留原厂报告语义且不请求设备开关", async ({ page }) => {
-  await page.goto("/?surface=osd");
+  await page.goto("/osd.html");
   for (const [index, title] of ["摄像头", "摄像头与麦克风"].entries()) {
     await page.evaluate(({ sequence, title }) => window.__uiEmit("osd-state", {
       sequence, revision: sequence, message: { title, detail: "原厂报告：已开启；摄像头保存值已同步", error: false, level: null },

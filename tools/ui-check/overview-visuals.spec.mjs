@@ -383,43 +383,59 @@ test("磁盘卷、详情和显存总量沿用真实容量与统一单位", async
   await expect(page.getByRole("dialog", { name: "GPU 硬件参数" }).getByText("7.81 GB", { exact: true })).toBeVisible();
 });
 
-test("磁盘卷的容量环与百分比在深浅主题使用纯色分档", async ({ page }) => {
+test("磁盘卷的容量环与百分比在深浅主题按占用比例分六档着色", async ({ page }) => {
   await setup(page, [
-    volume("B:", null, 1000 * GB, 206 * GB), volume("W:", null, 1000 * GB, 204 * GB),
-    volume("X:", null, 1000 * GB, 106 * GB), volume("Y:", null, 1000 * GB, 104 * GB),
+    volume("A:", null, 1000 * GB, 1000 * GB), volume("L:", null, 1000 * GB, 810 * GB),
+    volume("B:", null, 1000 * GB, 800 * GB), volume("C:", null, 1000 * GB, 610 * GB),
+    volume("D:", null, 1000 * GB, 600 * GB), volume("E:", null, 1000 * GB, 410 * GB),
+    volume("F:", null, 1000 * GB, 400 * GB), volume("G:", null, 1000 * GB, 210 * GB),
+    volume("W:", null, 1000 * GB, 204 * GB), volume("X:", null, 1000 * GB, 106 * GB),
+    volume("Y:", null, 1000 * GB, 104 * GB),
     volume("Z:", "已满", 1000 * GB, 0), volume("R:", "离线卷", 0, 0),
   ]);
   const disks = storage(page);
   const artwork = disks.locator(".ccc-hardware-art.is-storage");
-  await expect(artwork.locator("[data-m2-drive]")).toHaveCount(6);
+  await expect(artwork.locator("[data-m2-drive]")).toHaveCount(13);
   await expect(artwork.locator("linearGradient, radialGradient, filter, [fill^='url('], [stroke^='url(']")).toHaveCount(0);
   const item = mount => disks.locator("li").filter({ hasText: `(${mount})` });
-  const colors = mount => item(mount).evaluate(el => {
+  const colors = (mount, level) => item(mount).evaluate((el, level) => {
     const probe = document.createElement("span");
     el.append(probe);
-    const token = name => { probe.style.color = `var(${name})`; return getComputedStyle(probe).color; };
-    const fill = getComputedStyle(el.querySelector(".ccc-meter-ring-fill"));
+    const color = expression => { probe.style.color = expression; return getComputedStyle(probe).color; };
+    const fill = el.querySelector(".ccc-meter-ring-fill");
+    const track = getComputedStyle(el.querySelector(".ccc-meter-ring-track"));
     const percent = getComputedStyle(el.querySelector(".ccc-meter-value"));
     const value = {
       percent: percent.color, weight: percent.fontWeight,
-      fill: fill.stroke,
+      fill: fill ? getComputedStyle(fill).stroke : null,
+      track: track.stroke,
+      expected: color(`var(--ccc-storage-usage-${level})`),
+      expectedTrack: color(`color-mix(in srgb, var(--ccc-storage-usage-${level}) 26%, var(--ccc-content-muted))`),
       caption: getComputedStyle(el.querySelector(".ccc-storage-info > .ccc-capacity-available")).color,
-      normalRing: token("--ccc-storage-ring"), normalInk: token("--ccc-storage-ink"),
-      alert: token("--ccc-chart-alert"), label: token("--ccc-chart-label"),
+      label: color("var(--ccc-chart-label)"),
     };
     probe.remove();
     return value;
-  });
+  }, level);
+  const bands = [
+    ["A:", 0, "low"], ["L:", 19, "low"],
+    ["B:", 20, "normal"], ["C:", 39, "normal"],
+    ["D:", 40, "moderate"], ["E:", 59, "moderate"],
+    ["F:", 60, "elevated"], ["G:", 79, "elevated"],
+    ["W:", 80, "warning"], ["X:", 89, "warning"],
+    ["Y:", 90, "critical"], ["Z:", 100, "critical"],
+  ];
   for (const theme of ["light", "dark"]) {
     await page.evaluate(theme => { document.documentElement.dataset.theme = theme; }, theme);
-    for (const [mount, percent, level] of [["B:", 79, null], ["W:", 80, "warning"], ["X:", 89, "warning"], ["Y:", 90, "alert"], ["Z:", 100, "alert"]]) {
+    for (const [mount, percent, level] of bands) {
       await expect(item(mount).locator("output")).toHaveText(`${percent} %`);
-      if (level) await expect(item(mount)).toHaveAttribute("data-usage", level);
-      else await expect(item(mount)).not.toHaveAttribute("data-usage", /.+/);
-      const actual = await colors(mount);
-      expect(actual).toMatchObject({ percent: level ? actual.alert : actual.normalInk,
-        fill: level ? actual.alert : actual.normalRing, caption: actual.label });
-      if (level === "alert") expect(actual.weight).toBe("700");
+      await expect(item(mount)).toHaveAttribute("data-usage", level);
+      const actual = await colors(mount, level);
+      expect(actual.percent).toBe(actual.expected);
+      expect(actual.fill).toBe(percent === 0 ? null : actual.expected);
+      expect(actual.track).toBe(actual.expectedTrack);
+      expect(actual.caption).toBe(actual.label);
+      expect(actual.weight).toBe(level === "critical" ? "700" : "600");
     }
     await disks.screenshot({ path: test.info().outputPath(`storage-${theme}.png`) });
   }
@@ -428,7 +444,7 @@ test("磁盘卷的容量环与百分比在深浅主题使用纯色分档", async
   await expect(item("R:").getByRole("meter")).toHaveCount(0);
   await disks.getByRole("button", { name: "存储详情", exact: true }).click();
   const detail = page.getByRole("dialog", { name: "存储详细信息", exact: true });
-  await expect(detail.getByText("用到 80% 起提醒留意，90% 起建议清理空间。")).toBeVisible();
+  await expect(detail.getByText("容量环显示已用比例，并按占用比例分档配色。用到 80% 起提醒留意，90% 起建议清理空间。")).toBeVisible();
 });
 
 test("多磁盘时内存与存储上下排列，磁盘卷随宽度排布", async ({ page }) => {

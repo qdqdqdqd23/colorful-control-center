@@ -123,6 +123,7 @@ function installIpc() {
         case "read_osd": case "preview_osd": case "read_hotkeys": case "read_hotkey_status": case "dismiss_battery_cold_warning": case "acknowledge_hotkey_navigation": case "apply_hotkeys": case "restore_hotkeys": case "reset_invalid_hotkeys": case "stop_hotkeys": case "restore_screen_brightness": case "restore_battery_alert_audio": case "restore_low_battery_brightness": case "end_panel_hotkey": case "restore_gpu_turbo": case "restore_battery_thresholds": case "restore_pd_event": return invokeHotkeys(data, command, args, emit);
         case "plugin:event|listen": { const id = nextId++; listeners.set(id, args); return id; }
         case "plugin:event|unlisten": return null;
+        case "window_ready": return null;
         case "plugin:opener|open_url": return null;
         case "read_power_profile_policy": case "save_power_profile_policy": case "set_power_profile_policy_enabled": case "pause_power_profile_policy":
         case "restore_power_profile_policy": case "reload_power_profile_policy": case "reset_power_profile_policy": return invokePowerPolicy(data, command, args);
@@ -255,7 +256,7 @@ function installIpc() {
         case "read_platform_power": case "apply_pd_level": case "restore_pd_level":
         case "read_windows_power_rules": case "save_windows_power_rules": case "read_windows_power_plans": case "apply_windows_power_plan":
           return invokePlatform(data, command, args);
-        case "read_keymap": case "apply_keymap": case "restore_keymap": case "preview_keymap_import": case "retry_keymap_programs":
+        case "read_keymap": case "apply_keymap": case "preview_keymap_import":
         case "start_keymap_recording": case "read_keymap_recording": case "stop_keymap_recording":
           return invokeKeymap(data, command, args);
         default: data.faults.push(command); throw new Error(`未声明的隔离命令：${command}`);

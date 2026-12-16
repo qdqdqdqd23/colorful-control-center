@@ -81,7 +81,7 @@ fn apply_selected(app: &tauri::AppHandle) -> Result<()> {
     let result =
         crate::profiles::apply_startup(app, &hal, &gpu, &file, binding.mode.as_ref(), permission)?;
     if result.pending.is_some() {
-        crate::tray::show_main(app);
+        crate::window_lifecycle::request(app);
     }
     crate::profiles::application::log_application(&result);
     Ok(())

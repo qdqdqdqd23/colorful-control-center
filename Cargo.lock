@@ -507,7 +507,7 @@ dependencies = [
 
 [[package]]
 name = "colorful-control-center"
-version = "3.0.4"
+version = "3.0.5"
 dependencies = [
  "anyhow",
  "base64 0.23.1",

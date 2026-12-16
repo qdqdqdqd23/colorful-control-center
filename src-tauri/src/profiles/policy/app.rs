@@ -45,7 +45,7 @@ impl ApplicationIo for AppIo {
         let report = application::apply_automatic(&self.0, file, mode, origin, permission)?;
         application::log_application(&report);
         if report.pending.is_some() {
-            crate::tray::show_main(&self.0);
+            crate::window_lifecycle::request(&self.0);
         }
         Ok(report)
     }

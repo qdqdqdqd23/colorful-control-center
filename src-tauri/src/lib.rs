@@ -36,6 +36,7 @@ mod storage;
 mod touchpad;
 mod tray;
 mod webview_cache;
+mod window_lifecycle;
 mod worker_entry;
 
 use hal::Hal;
@@ -62,7 +63,7 @@ fn run_desktop(start: startup::DesktopStart) -> anyhow::Result<()> {
         reveal,
     } = start;
     let mut context = tauri::generate_context!();
-    let windows = preferences::prepare_windows(&mut context, &activation.window_class);
+    let main = preferences::prepare_main(&mut context, &activation.window_class)?;
     tauri::Builder::default()
         .plugin(
             tauri_plugin_log::Builder::new()
@@ -92,30 +93,10 @@ fn run_desktop(start: startup::DesktopStart) -> anyhow::Result<()> {
             };
             let preparation = app.state::<startup::Preparation>();
             preparation.set_appearance(app.state::<preferences::Controller>().snapshot().ok());
-            preferences::create_window(app.handle(), &windows)?;
-            webview_cache::start(app.handle());
-            tray::bind_window(app.handle());
+            preferences::initialize(app.handle(), &main, reveal)?;
             activation.listen(app.handle())?;
-            if reveal {
-                tray::show_main(app.handle());
-            }
             preparation.start(app.handle(), login);
             Ok(())
-        })
-        .on_window_event(|window, event| {
-            if window.label() == "main"
-                && !shutdown::closing()
-                && matches!(
-                    event,
-                    tauri::WindowEvent::Focused(false) | tauri::WindowEvent::Destroyed
-                )
-            {
-                if let Some(controller) = window.app_handle().try_state::<keymap::Controller>() {
-                    if let Err(error) = controller.stop_recording() {
-                        log::error!("[keymap] 停止录制失败：{error:#}");
-                    }
-                }
-            }
         })
         .build(context)?
         .run(shutdown::on_event);

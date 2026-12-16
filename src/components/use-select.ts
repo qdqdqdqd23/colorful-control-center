@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type RefObject } from "react";
 import { getTabStops } from "../lib/tab-stops";
+import { useWindowActivity } from "../app/useWindowActivity";
 
 export interface SelectOption { value: string; label: string; description?: string; disabled?: boolean; style?: CSSProperties }
 export interface SelectProps {
@@ -64,7 +65,8 @@ export function useSelect(props: SelectProps) {
     if (restore) trigger.current?.focus();
   }, []);
   const dismiss = useCallback(() => close(false), [close]);
-  useSelectDismiss(open, trigger, menu, close, disabled);
+  const visible = useWindowActivity();
+  useSelectDismiss(open, trigger, menu, close, disabled || !visible);
   const choose = (next: string) => {
     if (disabled || !options.some(option => option.value === next && !option.disabled)) return;
     close(); if (next !== value) props.onChange(next);

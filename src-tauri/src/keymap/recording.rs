@@ -45,6 +45,11 @@ pub struct Snapshot {
     reason: Option<String>,
     elapsed_ms: u64,
 }
+impl Snapshot {
+    pub fn active(&self) -> bool {
+        self.active
+    }
+}
 fn snapshot(state: &State) -> Snapshot {
     Snapshot {
         active: !state.engine.done(),

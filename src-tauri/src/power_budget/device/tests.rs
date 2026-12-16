@@ -80,42 +80,45 @@ fn budget_device_inspection_preserves_cpu_when_gpu_is_suspended_and_ac_is_unknow
 }
 
 #[test]
-fn budget_device_shares_recent_samples_and_resets_the_energy_baseline() {
+fn budget_device_caches_preview_but_reads_fresh_for_feedback() {
     let (hal, registers) = hardware();
     let mut sampler = Sampler::default();
     let mut device = Native::new(&hal, &mut sampler, &|| Ok(()));
-    assert_eq!(device.sample(), Sample::Sampling);
-    assert_eq!(device.sample(), Sample::Sampling);
+    assert_eq!(device.preview_sample(), Sample::Sampling);
+    assert_eq!(device.preview_sample(), Sample::Sampling);
     assert_eq!(registers.energy_reads.load(Ordering::Relaxed), 1);
+    let _ = device.sample();
+    assert_eq!(registers.energy_reads.load(Ordering::Relaxed), 2);
     let previous = Instant::now();
-    sampler.last = Some((
-        previous - Duration::from_secs(4),
-        Sample::Measured { watts: 60.0 },
-    ));
+    let measured = Sample::Measured {
+        watts: 50.0,
+        elapsed: Duration::from_secs(1),
+    };
+    sampler.last = Some((previous - Duration::from_secs(4), measured));
     assert_eq!(sampler.latest(), Sample::Unavailable);
-    sampler.last = Some((previous, Sample::Measured { watts: 50.0 }));
-    assert_eq!(sampler.latest(), Sample::Measured { watts: 50.0 });
+    sampler.last = Some((previous, measured));
+    assert_eq!(sampler.latest(), measured);
     Native::new(&hal, &mut sampler, &|| Ok(())).reset_sampling();
     assert_eq!(sampler.latest(), Sample::Unavailable);
     assert_eq!(
         Native::new(&hal, &mut sampler, &|| Ok(())).sample(),
         Sample::Sampling
     );
-    assert_eq!(registers.energy_reads.load(Ordering::Relaxed), 2);
+    assert_eq!(registers.energy_reads.load(Ordering::Relaxed), 3);
 }
 
 #[test]
 fn budget_idle_sampler_releases_an_expired_session_and_starts_from_a_fresh_baseline() {
     let (hal, registers) = hardware();
     let mut sampler = Sampler::default();
-    assert_eq!(sampler.sample(&hal), Sample::Sampling);
+    assert_eq!(sampler.preview_sample(&hal), Sample::Sampling);
     let at = sampler.last.unwrap().0;
     sampler.last = Some((at, Sample::Unavailable));
     sampler.release_if_stale(at + Duration::from_millis(2999));
     assert_eq!(sampler.last, Some((at, Sample::Unavailable)));
     sampler.release_if_stale(at + Duration::from_secs(3));
     assert!(sampler.last.is_none());
-    assert_eq!(sampler.sample(&hal), Sample::Sampling);
+    assert_eq!(sampler.preview_sample(&hal), Sample::Sampling);
     assert_eq!(registers.energy_reads.load(Ordering::Relaxed), 2);
 }
 

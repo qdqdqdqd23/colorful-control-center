@@ -166,9 +166,9 @@ test("分区灯光的灯区标签、开关和颜色编辑器在各窗口内可�
 
 test("键盘设置保持三个入口，支持的独立灯条从灯光卡打开弹窗", async ({ page }) => {
   await page.evaluate(() => {
-    window.__uiFixture.keymap = { revision: "keymap-layout", configuration: null, enabledFlags: [0, 0], sourceName: "隔离原厂配置",
-      baselineName: null, canRestore: false, recoveryRequired: false, blockedReason: null, warnings: [],
-      programsRequired: false, programs: { running: false, error: null } };
+    window.__uiFixture.keymap = { revision: "keymap-layout", configuration: { devices: [
+      { device: "keyboard", enabled: false, bindings: [] }, { device: "mouse", enabled: false, bindings: [] }] },
+      runtime: { running: false, error: null } };
     const current = { kind: "x170", settings: { enabled: true, brightness: 3, speed: 1, effect: "static", color: { r: 255, g: 0, b: 0 } } };
     window.__uiFixture.lightBar = { kind: "x170", revision: "lightbar-layout", current,
       initial: null, blockedReason: null, warnings: [], presets: [current] };

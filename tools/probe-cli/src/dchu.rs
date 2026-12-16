@@ -86,7 +86,7 @@ pub fn dump_packages() -> Result<()> {
 }
 pub fn report() -> Result<()> {
     let dchu = Dchu::load()?;
-    println!("== InsydeDCHU 能力报告（只读）==");
+    println!("== DCHU 能力报告（只读）==");
 
     let (ok16, cmd16) = dchu.read_int(16);
     println!(

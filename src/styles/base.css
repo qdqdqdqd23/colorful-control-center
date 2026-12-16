@@ -11,7 +11,6 @@
 @import "./application-preparation.css";
 @import "./application-update.css";
 @import "./toast.css";
-@import "./osd.css";
 @import "./scroll-area.css";
 @import "./dialog.css";
 @import "./button.css";
@@ -48,6 +47,12 @@
 @import "./configuration.css";
 @import "./device-scenes.css";
 @import "./fan-editor.css";
+
+html[data-window-active="false"] *,
+html[data-window-active="false"] *::before,
+html[data-window-active="false"] *::after {
+  animation-play-state: paused !important;
+}
 
 *,
 *::before,

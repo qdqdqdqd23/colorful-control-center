@@ -1,6 +1,6 @@
 import { useCallback } from "react";
 import type { HardwareSnapshot } from "../../api/client";
-import { CPU_READING_MAX_AGE_MS, freshCpuReading } from "../../app/useHardwareHistory";
+import { cpuFrequencyReading, freshCpuReading } from "../../app/useHardwareHistory";
 import { MetricReadout } from "./MetricReadout";
 import { SensorTemperature } from "./SensorTemperature";
 
@@ -15,26 +15,13 @@ const processors = {
     fan: "cpu",
     temperature: (sample: HardwareSnapshot) => sample.fan.cpu.tempC,
     utilization: (sample: HardwareSnapshot) => freshCpuReading(sample)?.valuePct ?? null,
-    frequency: (sample: HardwareSnapshot) => validFrequency(freshCpuReading(sample)?.clockMhz),
   },
   GPU: {
     fan: "gpu1",
     temperature: (sample: HardwareSnapshot) => sample.nvidia?.tempC ?? null,
     utilization: (sample: HardwareSnapshot) => sample.nvidia?.utilizationPct ?? null,
-    frequency: (sample: HardwareSnapshot) => validFrequency(sample.nvidia?.graphicsClockMhz),
   },
 } as const;
-
-function recentCpuFrequency(live: HardwareSnapshot, samples: readonly HardwareSnapshot[]): number | null {
-  if (!freshCpuReading(live)) return null;
-  for (let index = samples.length - 1; index >= 0; index--) {
-    const reading = freshCpuReading(samples[index]);
-    if (!reading || live.sampledAtMs - reading.sampledAtMs > CPU_READING_MAX_AGE_MS) break;
-    const frequency = validFrequency(reading.clockMhz);
-    if (frequency !== null) return frequency;
-  }
-  return null;
-}
 
 function lastGpuUuid(samples: readonly HardwareSnapshot[]): string | undefined {
   for (let index = samples.length - 1; index >= 0; index--) {
@@ -52,8 +39,9 @@ export function ProcessorReadings({ part, live, samples, readingsCurrent }: {
   const processor = processors[part];
   const current = part === "GPU" && !readingsCurrent ? null : live;
   const temperature = current ? processor.temperature(current) : null;
-  const measuredFrequency = current ? processor.frequency(current) : null;
-  const frequency = measuredFrequency ?? (live && part === "CPU" && readingsCurrent ? recentCpuFrequency(live, samples) : null);
+  const frequency = part === "CPU"
+    ? readingsCurrent ? cpuFrequencyReading(live, samples) : null
+    : current ? validFrequency(current.nvidia?.graphicsClockMhz) : null;
   const fan = current?.fan[processor.fan].dutyPct ?? null;
   const strength = fan != null && fan >= 0 && fan <= 100 ? fan : null;
   const usage = current ? processor.utilization(current) : null;

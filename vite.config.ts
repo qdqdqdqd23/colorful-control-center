@@ -32,6 +32,7 @@ export default defineConfig(() => ({
   plugins: [react(), serveBundledFonts()],
   build: {
     rolldownOptions: {
+      input: { main: "index.html", osd: "osd.html" },
       output: {
         codeSplitting: {
           groups: [{ name: "preset-illustrations", test: /\/preset-illustrations\.svg\?raw$/ }],

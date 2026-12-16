@@ -3,7 +3,8 @@
  * 全局通知 Host。页面状态在根持有（持久化于 Phase 4 设置接入）。
  */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { getOemStartupNotice, onTrayNavigationRequest, restartApplication, toCommandError } from "./api/client";
+import { getOemStartupNotice, onTrayNavigationRequest, restartApplication, toCommandError, windowReady } from "./api/client";
+import { connectWindowActivity } from "./app/useWindowActivity";
 import { toast } from "./components/use-toast";
 import { AppShell } from "./app/AppShell";
 import { ApplicationPreparation, type PreparationFailure } from "./app/ApplicationPreparation";
@@ -103,6 +104,7 @@ export default function App() {
   useEffect(() => {
     let disposed = false;
     let unlisten: (() => void) | undefined;
+    const activity = connectWindowActivity();
     onTrayNavigationRequest(request => {
       if (disposed) return;
       if (request.kind === "profile") {
@@ -112,9 +114,14 @@ export default function App() {
         setFanRequest(previous => previous + 1);
         navigate({ ...currentLocation.current, page: "performance" });
       }
-    }).then((off) => { if (disposed) off(); else unlisten = off; })
+    }).then(async off => {
+      if (disposed) { off(); return; }
+      unlisten = off;
+      await activity.connected;
+      if (!disposed) await windowReady();
+    })
       .catch((error) => toast({ kind: "error", title: "托盘导航连接失败", description: String(error) }));
-    return () => { disposed = true; unlisten?.(); };
+    return () => { disposed = true; activity.disconnect(); unlisten?.(); };
   }, [navigate]);
 
   if (!initialLocation) {

@@ -137,12 +137,8 @@ impl Connection {
             &mut issues,
             &mut access_denied,
         )?;
-        if let Some((min, max)) = range {
-            if min == max {
-                issues.push("独显功耗上限已固定".into());
-            } else if requested.is_some_and(|value| !(min..=max).contains(&value)) {
-                issues.push("独显当前请求值超出可恢复范围".into());
-            }
+        if range.is_some_and(|(min, max)| min == max) {
+            issues.push("独显功耗上限已固定".into());
         }
         if self.power_limit_write_unsupported {
             issues.push(WRITE_UNSUPPORTED.into());
@@ -156,13 +152,13 @@ impl Connection {
         })
     }
 
-    fn set_verified(
+    fn set_and_readback(
         &mut self,
         io: &mut impl LimitIo,
         expected: u32,
         target: u32,
         begin: &mut dyn FnMut() -> Result<()>,
-    ) -> Result<()> {
+    ) -> Result<u32> {
         let current = self.power_control(io)?;
         if let Some(reason) = current.issue {
             bail!("{reason}");
@@ -177,7 +173,7 @@ impl Connection {
             "独显功耗请求超出驱动允许的范围"
         );
         if expected == target {
-            return Ok(());
+            return Ok(expected);
         }
         begin()?;
         match io.set(target) {
@@ -188,15 +184,9 @@ impl Connection {
             }
             result => result.context("写入独显功耗请求失败")?,
         }
-        let actual = io
-            .requested()
+        io.requested()
             .context("独显功耗请求回读失败")?
-            .context("独显功耗请求回读无效")?;
-        ensure!(
-            actual == target,
-            "独显功耗请求回读不一致：期望 {target} mW，实际 {actual} mW"
-        );
-        Ok(())
+            .context("独显功耗请求回读无效")
     }
 
     fn budget_gpu(&mut self, device: &Device<'_>) -> Result<PowerLimitRead> {
@@ -245,13 +235,16 @@ impl Hal {
         expected: u32,
         target: u32,
         begin: &mut dyn FnMut() -> Result<()>,
-    ) -> Result<()> {
+    ) -> Result<u32> {
         self.sample_nvidia(true, |nv| {
             if nv.device.uuid != id {
                 return Ok(Err(anyhow!("当前独显与预览的设备不一致")));
             }
             let mut device = nv.nvml.device_by_uuid(id)?;
-            match nv.device.set_verified(&mut device, expected, target, begin) {
+            match nv
+                .device
+                .set_and_readback(&mut device, expected, target, begin)
+            {
                 Err(error) if error.downcast_ref().is_some_and(disconnected) => Err(error),
                 other => Ok(other),
             }

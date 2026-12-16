@@ -70,7 +70,7 @@ fn ensure_window(app: &AppHandle) -> Result<tauri::WebviewWindow> {
         return Ok(window);
     }
     let mut builder =
-        WebviewWindowBuilder::new(app, "osd", WebviewUrl::App("index.html?surface=osd".into()))
+        WebviewWindowBuilder::new(app, "osd", WebviewUrl::App("osd.html".into()))
             .title("操作提示")
             .on_page_load(page_loaded)
             .inner_size(380.0, 120.0)
@@ -164,6 +164,7 @@ pub(super) fn present(app: &AppHandle, sequence: u64) {
             return Ok(());
         }
         window.show()?;
+        crate::window_lifecycle::set_webview_active(&window, true);
         let deadline = state
             .shown(sequence, controller.now())
             .ok_or_else(|| anyhow!("屏显已过期"))?;
@@ -195,6 +196,7 @@ fn hide(app: &AppHandle, sequence: u64) {
         }
         if let Some(window) = app.get_webview_window("osd") {
             window.hide()?;
+            crate::window_lifecycle::set_webview_active(&window, false);
         }
         drop(state);
         emit(app);

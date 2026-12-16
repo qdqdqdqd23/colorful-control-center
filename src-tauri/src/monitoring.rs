@@ -193,7 +193,7 @@ impl Mode {
 
 fn window_mode(app: &AppHandle, active: bool) -> Mode {
     let Some(window) = app.get_webview_window("main") else {
-        return Mode::Idle;
+        return Mode::Tray;
     };
     match window.is_visible() {
         Ok(false) => Mode::Tray,

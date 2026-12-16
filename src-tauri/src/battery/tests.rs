@@ -250,7 +250,7 @@ fn unreadable_windows_power_reports_its_own_reason() {
 #[test]
 fn component_failures_are_told_apart_from_unresponsive_channels() {
     use crate::hal::oem_dchu::ComponentUnavailable;
-    let component = || anyhow!(ComponentUnavailable("InsydeDCHU.dll 缺少必需导出".into()));
+    let component = || anyhow!(ComponentUnavailable("未检测到 AcpiBridge 接口".into()));
     assert!(matches!(
         native::unavailable(component()),
         ChargeUnavailable::Component(_)
@@ -261,7 +261,7 @@ fn component_failures_are_told_apart_from_unresponsive_channels() {
         ChargeUnavailable::Component(_)
     ));
     assert!(matches!(
-        native::unavailable(anyhow!("SetDCHU_DataEx(cmd=0x4) 失败：期望 0x4，status=0x0")),
+        native::unavailable(anyhow!("DCHU 命令 4 回包无效")),
         ChargeUnavailable::Transport(_)
     ));
 }

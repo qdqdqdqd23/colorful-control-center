@@ -51,7 +51,7 @@ export function CoolingPanel({ active, visible, revision, onSettled }: {
       {model.fanError && profile && <p className="ccc-control-caption">风扇档位与偏移显示上次读数。</p>}
       {model.options.error && model.options.value && <p className="ccc-control-caption">预设选项显示上次读数。</p>}
       {profile || model.options.value ? <div className="ccc-cooling-layout">
-        {profile && <FanWorkspace profile={profile} active={active} />}
+        {profile && active && visible && <FanWorkspace profile={profile} active={active} />}
         <CoolingStrategy model={model} profile={profile} active={active && visible} curveAction={curveAction} />
       </div> : !errors.length && <Loading label="正在读取…" />}
       {editing && profile && <FanCurveConfiguration model={model} profile={profile} active={active} onClose={closeEditor} />}

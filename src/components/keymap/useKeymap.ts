@@ -1,11 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { applyKeymap, readKeymap, type KeymapConfiguration, type KeymapDevice, type KeymapDeviceSettings, type KeymapProfile } from "../../api/client";
-import { useOemConflict } from "../OemConflictHost";
+import { readKeymap, type KeymapConfiguration, type KeymapDevice, type KeymapDeviceSettings, type KeymapProfile } from "../../api/client";
 import { toast } from "../use-toast";
 import { preserveEditedFields } from "../control/settings-draft";
 
 export function useKeymap(active: boolean, revision = 0) {
-  const conflict = useOemConflict();
   const [profile, setProfile] = useState<KeymapProfile | null>(null), [draft, setDraft] = useState<KeymapConfiguration | null>(null);
   const [loaded, setLoaded] = useState(false), [busy, setBusy] = useState(false);
   const [readError, setReadError] = useState<string | null>(null), [actionError, setActionError] = useState<string | null>(null);
@@ -18,10 +16,9 @@ export function useKeymap(active: boolean, revision = 0) {
       const next = await pending;
       if (id !== generation.current) return;
       setProfile(next); setLoaded(true); setReadError(null);
-      const before = accepted.current; accepted.current = next?.configuration ?? null;
+      const before = accepted.current; accepted.current = next.configuration;
       setDraft(previous => {
-        if (reset || !previous || !before) return structuredClone(next?.configuration ?? null);
-        if (!next?.configuration) return previous;
+        if (reset || !previous || !before) return structuredClone(next.configuration);
         return { devices: next.configuration.devices.map(device => {
           const edited = previous.devices.find(group => group.device === device.device);
           const baseline = before.devices.find(group => group.device === device.device);
@@ -40,7 +37,6 @@ export function useKeymap(active: boolean, revision = 0) {
     const timer = setInterval(() => { void reload().catch(() => {}); }, 5000);
     return () => { disposed = true; clearInterval(timer); ++generation.current; };
   }, [active, revision, reload]);
-  const onConflictClosed = () => { setActionError(null); if (!writing.current) void reload().catch(() => {}); };
   const run = async (action: () => Promise<void>, title: string, resetDraft = true) => {
     if (!active || writing.current) return;
     writing.current = true; ++generation.current; setBusy(true); setActionError(null);
@@ -48,16 +44,14 @@ export function useKeymap(active: boolean, revision = 0) {
     catch (error) {
       setActionError(String(error));
       await reload(false, true).catch(() => {});
-      conflict.review([String(error)], onConflictClosed);
     }
     finally { writing.current = false; setBusy(false); }
   };
-  const toggle = (device: KeymapDevice, enabled: boolean) => {
-    const current = profile?.configuration?.devices.find(group => group.device === device);
-    if (!profile || !current || Number(enabled) === profile.enabledFlags[device === "keyboard" ? 0 : 1]) return;
-    return run(() => applyKeymap(profile.revision, { devices: [{ ...current, enabled }] }), "映射开关已回读", false);
-  };
   const changeGroup = (next: KeymapDeviceSettings) => setDraft(previous => previous &&
     { devices: previous.devices.map(group => group.device === next.device ? next : group) });
-  return { profile, draft, setDraft, changeGroup, loaded, busy, error: [actionError, readError].filter(Boolean).join("；") || null, run, toggle, onConflictClosed };
+  const toggle = (device: KeymapDevice, enabled: boolean) => {
+    const current = draft?.devices.find(group => group.device === device);
+    if (current) changeGroup({ ...current, enabled });
+  };
+  return { profile, draft, setDraft, changeGroup, loaded, busy, error: [actionError, readError].filter(Boolean).join("；") || null, run, toggle };
 }

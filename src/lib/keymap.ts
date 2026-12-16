@@ -45,21 +45,21 @@ export function configurationError(config: KeymapConfiguration): string | null {
     for (const binding of device.bindings) {
       const action = binding.action;
       const error = action.kind === "keys" ? stepError(action.steps) : action.kind === "text" && (!action.text || action.text.includes("\0")) ? "文本宏不能为空或包含空字符。"
-        : action.kind === "launch" && (!action.path.trim() || action.path.includes("\0")) ? "请选择程序完整路径。" : null;
+        : action.kind === "launch" && !/^[a-z]:[\\/](?:[^:"\0\r\n]*[\\/])?[^\\/:\"\0\r\n]+\.exe$/i.test(action.path)
+          ? "请选择本地 .exe 程序完整路径。" : null;
       if (error) return `${keyLabel(device.device, binding.trigger)}：${error}`;
     }
   }
   return null;
 }
 export function changedDevices(profile: KeymapProfile, draft: KeymapConfiguration): KeymapConfiguration {
-  return { devices: draft.devices.filter(device => JSON.stringify(device) !== JSON.stringify(profile.configuration?.devices.find(before => before.device === device.device))
-    || profile.enabledFlags[device.device === "keyboard" ? 0 : 1] !== Number(device.enabled)) };
+  return { devices: draft.devices.filter(device => JSON.stringify(device) !== JSON.stringify(profile.configuration.devices.find(before => before.device === device.device))) };
 }
 export function keymapChanges(profile: KeymapProfile, draft: KeymapConfiguration) {
   return changedDevices(profile, draft).devices.flatMap(device => {
-    const before = profile.configuration?.devices.find(before => before.device === device.device);
+    const before = profile.configuration.devices.find(before => before.device === device.device);
     const label = KEYMAP_DEVICE_LABELS[device.device], items: { label: string; from: string; to: string }[] = [];
-    const enabled = profile.enabledFlags[device.device === "keyboard" ? 0 : 1] === 1;
+    const enabled = before?.enabled ?? false;
     if (enabled !== device.enabled) items.push({ label: `${label}启用`, from: enabled ? "开启" : "关闭", to: device.enabled ? "开启" : "关闭" });
     for (const code of new Set([...(before?.bindings.map(binding => binding.trigger) ?? []), ...device.bindings.map(binding => binding.trigger)])) {
       const old = before?.bindings.find(binding => binding.trigger === code), next = device.bindings.find(binding => binding.trigger === code);

@@ -1,5 +1,6 @@
 import { Icon } from "./Icon";
 import { useEffect } from "react";
+import { useWindowActivity } from "../app/useWindowActivity";
 import { cancelProfileApplication, findOemConflict, keepProfileDisplay, type ProfileApplication } from "../api/client";
 import { refreshProfileApplication, runProfileApplication, useProfileApplicationState } from "../app/profile-application";
 import { Button } from "./Button";
@@ -14,7 +15,9 @@ const failedSteps = (report: ProfileApplication | null) => report?.steps.filter(
 export function ProfileApplicationHost() {
   const { report, busy, error } = useProfileApplicationState();
   const conflict = useOemConflict();
+  const visible = useWindowActivity();
   useEffect(() => {
+    if (!visible) return;
     let disposed = false, timer: ReturnType<typeof setTimeout>;
     const poll = async () => {
       await refreshProfileApplication();
@@ -22,7 +25,7 @@ export function ProfileApplicationHost() {
     };
     void poll();
     return () => { disposed = true; clearTimeout(timer); };
-  }, []);
+  }, [visible]);
   const pending = report?.pending;
   if (!pending && error?.kind !== "read" && !findOemConflict([error?.message])) return null;
   const seconds = pending?.remainingMs == null ? null : Math.max(0, Math.ceil(pending.remainingMs / 1000));

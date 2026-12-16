@@ -26,7 +26,7 @@ export const MEMORY_HELP: readonly ParameterDescription[] = [
 ];
 export const STORAGE_HELP: readonly ParameterDescription[] = [
   { name: "盘符、卷标与文件系统", description: "盘符是 C:、D: 这样的字母标识；卷标是给这个分区起的名字；文件系统是这块分区存放数据的方式。一块硬盘可以分成多个分区，各有自己的盘符。" },
-  { name: "总容量、已用与可用", description: "只统计当前账户能看到的本地磁盘分区。如果账户设置了磁盘配额，「可用」可能比磁盘实际的剩余空间小。容量环显示已用比例。用到 80% 起提醒留意，90% 起建议清理空间。" },
+  { name: "总容量、已用与可用", description: "只统计当前账户能看到的本地磁盘分区。如果账户设置了磁盘配额，「可用」可能比磁盘实际的剩余空间小。容量环显示已用比例，并按占用比例分档配色。用到 80% 起提醒留意，90% 起建议清理空间。" },
 ];
 const CPU_APPLICATION_HELP: ParameterDescription = {
   name: "即时调整与保存设置",

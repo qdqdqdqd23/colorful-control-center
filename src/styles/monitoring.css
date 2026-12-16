@@ -131,7 +131,6 @@
 .ccc-capacity-empty { margin: 0; }
 .ccc-storage-volumes { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); gap: var(--ccc-space-3) var(--ccc-space-5); list-style: none; margin: 0; padding: 0; }
 .ccc-storage-volume {
-  --storage-usage-color: var(--ccc-storage-ring);
   container-type: inline-size;
   position: relative;
   isolation: isolate;
@@ -144,24 +143,28 @@
   overflow: hidden;
   background: var(--ccc-content-muted);
 }
-.ccc-storage-volume:is([data-usage="warning"], [data-usage="alert"]) { --storage-usage-color: var(--ccc-chart-alert); }
+.ccc-storage-volume[data-usage="low"] { --storage-usage-color: var(--ccc-storage-usage-low); }
+.ccc-storage-volume[data-usage="normal"] { --storage-usage-color: var(--ccc-storage-usage-normal); }
+.ccc-storage-volume[data-usage="moderate"] { --storage-usage-color: var(--ccc-storage-usage-moderate); }
+.ccc-storage-volume[data-usage="elevated"] { --storage-usage-color: var(--ccc-storage-usage-elevated); }
+.ccc-storage-volume[data-usage="warning"] { --storage-usage-color: var(--ccc-storage-usage-warning); }
+.ccc-storage-volume[data-usage="critical"] { --storage-usage-color: var(--ccc-storage-usage-critical); }
 .ccc-storage-volume .ccc-meter { position: absolute; z-index: 0; inset: var(--ccc-space-3) var(--ccc-space-3) auto auto; }
 .ccc-storage-volume .ccc-meter-label { display: none; }
 .ccc-storage-volume .ccc-meter-ring { --ccc-ring-diameter: clamp(68px, 33cqw, 104px); }
 .ccc-storage-volume .ccc-meter-ring svg { stroke-width: 6.5; stroke-linecap: butt; }
-:where(.ccc-storage-volume) .ccc-meter-ring-track { stroke: color-mix(in srgb, var(--ccc-storage-ring) 26%, var(--ccc-content-muted)); }
+:where(.ccc-storage-volume) .ccc-meter-ring-track { stroke: color-mix(in srgb, var(--storage-usage-color) 26%, var(--ccc-content-muted)); }
 :where(.ccc-storage-volume) .ccc-meter-ring-fill { stroke: var(--storage-usage-color); }
 .ccc-storage-volume .ccc-meter-value {
   display: flex;
   gap: 0;
-  color: var(--ccc-storage-ink);
+  color: var(--storage-usage-color);
   font-size: calc(var(--ccc-ring-diameter) * .30);
   font-weight: 600;
   letter-spacing: -.055em;
 }
-.ccc-storage-volume[data-usage] .ccc-meter-value { color: var(--storage-usage-color); }
 .ccc-storage-volume .ccc-meter-unit { color: inherit; font-family: inherit; font-size: 1em; }
-.ccc-storage-volume[data-usage="alert"] .ccc-meter-value { font-weight: 700; }
+.ccc-storage-volume[data-usage="critical"] .ccc-meter-value { font-weight: 700; }
 .ccc-storage-artwork { position: absolute; z-index: 2; inset: auto clamp(72px, 36cqw, 132px) 8px auto; inline-size: min(57%, 185px); pointer-events: none; }
 .ccc-storage-info { position: relative; z-index: 1; display: grid; align-content: space-between; gap: var(--ccc-space-2); min-width: 0; }
 .ccc-storage-info h4 { display: flex; gap: var(--ccc-space-1); min-width: 0; max-inline-size: calc(100% - clamp(74px, 35cqw, 110px)); margin: 0; white-space: nowrap; color: var(--ccc-storage-ink); font-size: var(--ccc-text-md); font-weight: 600; }

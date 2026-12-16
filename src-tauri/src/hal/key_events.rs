@@ -23,6 +23,22 @@ pub struct KeyEvent {
     pub injected: bool,
     pub at: Instant,
 }
+#[derive(Clone, Copy, Debug)]
+pub struct MouseEvent {
+    pub button: u16,
+    pub down: bool,
+    pub injected: bool,
+}
+#[derive(Clone, Copy, Debug)]
+pub enum InputEvent {
+    Key(KeyEvent),
+    Mouse(MouseEvent),
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct InputFilter {
+    pub keyboard: bool,
+    pub mouse: bool,
+}
 #[derive(Clone, Default)]
 pub struct Stopper {
     stop: Arc<AtomicBool>,
@@ -41,6 +57,10 @@ impl Stopper {
 }
 enum Mode {
     Keys(Box<dyn Fn(KeyEvent) -> bool + Send + Sync>),
+    Mapping {
+        filter: InputFilter,
+        callback: Box<dyn Fn(InputEvent) -> bool + Send + Sync>,
+    },
     Activity(Box<dyn Fn(Activity) + Send + Sync>),
 }
 struct Control {
@@ -57,14 +77,19 @@ impl Control {
         self.stopper.stop();
         (self.failed)(error);
     }
-    fn dispatch(&self, key: KeyEvent) -> bool {
+    fn dispatch(&self, event: InputEvent) -> bool {
         if self.stopper.stop.load(Ordering::SeqCst) {
             return false;
         }
-        let Mode::Keys(callback) = &self.mode else {
-            return false;
+        let dispatch = || match &self.mode {
+            Mode::Keys(callback) => match event {
+                InputEvent::Key(key) => callback(key),
+                InputEvent::Mouse(_) => false,
+            },
+            Mode::Mapping { callback, .. } => callback(event),
+            Mode::Activity(_) => false,
         };
-        std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| callback(key))).unwrap_or_else(
+        std::panic::catch_unwind(std::panic::AssertUnwindSafe(dispatch)).unwrap_or_else(
             |_| {
                 self.fail("键盘事件处理异常，已停止订阅".into());
                 false
@@ -105,6 +130,19 @@ impl Session {
         failed: impl Fn(String) + Send + Sync + 'static,
     ) -> Result<Self> {
         Self::prepare(Mode::Activity(Box::new(activity)), failed)
+    }
+    pub fn mapping(
+        filter: InputFilter,
+        callback: impl Fn(InputEvent) -> bool + Send + Sync + 'static,
+        failed: impl Fn(String) + Send + Sync + 'static,
+    ) -> Result<Self> {
+        Self::prepare(
+            Mode::Mapping {
+                filter,
+                callback: Box::new(callback),
+            },
+            failed,
+        )
     }
     fn prepare(mode: Mode, failed: impl Fn(String) + Send + Sync + 'static) -> Result<Self> {
         let control = Arc::new(Control {
@@ -159,12 +197,19 @@ struct Hooks(Vec<HHOOK>);
 impl Hooks {
     fn install(mode: &Mode) -> Result<Self> {
         let mut hooks = Self(Vec::new());
-        let count = if matches!(mode, Mode::Activity(_)) {
-            2
-        } else {
-            1
+        let (keyboard, mouse) = match mode {
+            Mode::Keys(_) => (true, false),
+            Mode::Mapping { filter, .. } => (filter.keyboard, filter.mouse),
+            Mode::Activity(_) => (true, true),
         };
-        for kind in [WH_KEYBOARD_LL, WH_MOUSE_LL].into_iter().take(count) {
+        let kinds: Vec<_> = [
+            keyboard.then_some(WH_KEYBOARD_LL),
+            mouse.then_some(WH_MOUSE_LL),
+        ]
+        .into_iter()
+        .flatten()
+        .collect();
+        for kind in kinds {
             let hook = unsafe {
                 SetWindowsHookExW(kind, Some(callback), GetModuleHandleW(std::ptr::null()), 0)
             };
@@ -252,6 +297,41 @@ fn decode(virtual_key: u32, scan: u32, flags: u32, message: u32) -> Option<KeyEv
         at: Instant::now(),
     })
 }
+fn decode_mouse(message: u32, mouse_data: u32) -> Option<(u16, bool)> {
+    match message {
+        WM_LBUTTONDOWN => Some((1, true)),
+        WM_LBUTTONUP => Some((1, false)),
+        WM_RBUTTONDOWN => Some((4, true)),
+        WM_RBUTTONUP => Some((4, false)),
+        WM_MBUTTONDOWN => Some((16, true)),
+        WM_MBUTTONUP => Some((16, false)),
+        WM_XBUTTONDOWN | WM_XBUTTONUP => {
+            let button = match mouse_data >> 16 {
+                1 => 64,
+                2 => 256,
+                _ => return None,
+            };
+            Some((button, message == WM_XBUTTONDOWN))
+        }
+        _ => None,
+    }
+}
+fn is_key_message(message: u32) -> bool {
+    [WM_KEYDOWN, WM_KEYUP, WM_SYSKEYDOWN, WM_SYSKEYUP].contains(&message)
+}
+fn is_mouse_button_message(message: u32) -> bool {
+    [
+        WM_LBUTTONDOWN,
+        WM_LBUTTONUP,
+        WM_RBUTTONDOWN,
+        WM_RBUTTONUP,
+        WM_MBUTTONDOWN,
+        WM_MBUTTONUP,
+        WM_XBUTTONDOWN,
+        WM_XBUTTONUP,
+    ]
+    .contains(&message)
+}
 unsafe extern "system" fn callback(code: i32, message: WPARAM, value: LPARAM) -> LRESULT {
     if code >= 0 {
         let consume = CONTEXT.with(|ctx| {
@@ -263,9 +343,36 @@ unsafe extern "system" fn callback(code: i32, message: WPARAM, value: LPARAM) ->
                 Mode::Keys(_) if code == HC_ACTION as i32 => {
                     let raw = unsafe { &*(value as *const KBDLLHOOKSTRUCT) };
                     decode(raw.vkCode, raw.scanCode, raw.flags, message as u32)
-                        .is_some_and(|key| control.dispatch(key))
+                        .is_some_and(|key| control.dispatch(InputEvent::Key(key)))
                 }
                 Mode::Keys(_) => false,
+                Mode::Mapping { filter, .. } if code == HC_ACTION as i32 => {
+                    if is_key_message(message as u32) {
+                        if !filter.keyboard {
+                            return false;
+                        }
+                        let raw = unsafe { &*(value as *const KBDLLHOOKSTRUCT) };
+                        if let Some(key) =
+                            decode(raw.vkCode, raw.scanCode, raw.flags, message as u32)
+                        {
+                            return control.dispatch(InputEvent::Key(key));
+                        }
+                    } else if is_mouse_button_message(message as u32) {
+                        if !filter.mouse {
+                            return false;
+                        }
+                        let raw = unsafe { &*(value as *const MSLLHOOKSTRUCT) };
+                        if let Some((button, down)) = decode_mouse(message as u32, raw.mouseData) {
+                            return control.dispatch(InputEvent::Mouse(MouseEvent {
+                                button,
+                                down,
+                                injected: raw.flags & LLMHF_INJECTED != 0,
+                            }));
+                        }
+                    }
+                    false
+                }
+                Mode::Mapping { .. } => false,
                 Mode::Activity(_) => {
                     control.activity(message as u32);
                     false
@@ -310,7 +417,9 @@ mod tests {
                 Activity::Pointer
             ]
         );
-        assert!(!control.dispatch(decode(0, 1, 0, WM_KEYDOWN).unwrap()));
+        assert!(!control.dispatch(InputEvent::Key(
+            decode(0, 1, 0, WM_KEYDOWN).unwrap()
+        )));
         control.stopper.stop();
         control.activity(WM_MOUSEMOVE);
         assert_eq!(events.lock().unwrap().len(), 4);
@@ -343,6 +452,19 @@ mod tests {
         }
     }
     #[test]
+    fn failing_callback_stops_the_session_and_passes_input() {
+        let control = Control {
+            stopper: Stopper::default(),
+            error: Mutex::new(None),
+            mode: Mode::Keys(Box::new(|_| panic!("test callback"))),
+            failed: Box::new(|_| {}),
+        };
+        let event = decode(0, 1, 0, WM_KEYDOWN).unwrap();
+        assert!(!control.dispatch(InputEvent::Key(event)));
+        assert!(control.stopper.stop.load(Ordering::SeqCst));
+        assert!(control.error.lock().unwrap().is_some());
+    }
+    #[test]
     fn stopped_subscription_cannot_consume_or_forward_further_events() {
         let calls = Arc::new(AtomicU32::new(0));
         let seen = calls.clone();
@@ -356,9 +478,19 @@ mod tests {
             failed: Box::new(|_| {}),
         };
         let event = decode(0, 1, 0, WM_KEYDOWN).unwrap();
-        assert!(control.dispatch(event));
+        assert!(control.dispatch(InputEvent::Key(event)));
         control.stopper.stop();
-        assert!(!control.dispatch(event));
+        assert!(!control.dispatch(InputEvent::Key(event)));
         assert_eq!(calls.load(Ordering::SeqCst), 1);
+    }
+    #[test]
+    fn mouse_buttons_decode_to_the_five_mapping_codes() {
+        assert_eq!(decode_mouse(WM_LBUTTONDOWN, 0), Some((1, true)));
+        assert_eq!(decode_mouse(WM_RBUTTONUP, 0), Some((4, false)));
+        assert_eq!(decode_mouse(WM_MBUTTONDOWN, 0), Some((16, true)));
+        assert_eq!(decode_mouse(WM_XBUTTONDOWN, 1 << 16), Some((64, true)));
+        assert_eq!(decode_mouse(WM_XBUTTONUP, 2 << 16), Some((256, false)));
+        assert_eq!(decode_mouse(WM_MOUSEMOVE, 0), None);
+        assert_eq!(decode_mouse(WM_XBUTTONUP, 9 << 16), None);
     }
 }

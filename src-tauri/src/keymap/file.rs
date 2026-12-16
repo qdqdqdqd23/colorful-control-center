@@ -1,6 +1,6 @@
 //! 可交换配置只含完整保存意图；导入预览不初始化控制器或访问驱动。
-use anyhow::{Context, Result, anyhow, bail};
-use ccc_core::keymap::{self, Configuration};
+use anyhow::{Context, Result, bail};
+use ccc_core::keymap::Configuration;
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -24,10 +24,7 @@ pub fn preview(json: &str) -> Result<File> {
     {
         bail!("映射配置名称须为1–80个可显示字符");
     }
-    keymap::validate(&file.configuration).map_err(|e| anyhow!(e))?;
-    if file.configuration.devices.len() != 2 {
-        bail!("映射配置须同时包含键盘与鼠标");
-    }
+    super::model::validate_configuration(&file.configuration)?;
     Ok(file)
 }
 

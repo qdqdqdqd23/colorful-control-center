@@ -1,11 +1,13 @@
 import { useLayoutEffect, useRef, type RefObject } from "react";
 import type { PageId } from "./navigation";
+import { useWindowActivity } from "./useWindowActivity";
 
 interface Frame { top: number; bottom: number }
 
 export function useSideNavIndicator(list: RefObject<HTMLUListElement | null>, current: PageId | null) {
   const indicator = useRef<HTMLLIElement>(null);
   const painted = useRef<Frame | null>(null);
+  const visible = useWindowActivity();
 
   useLayoutEffect(() => {
     const node = indicator.current;
@@ -24,7 +26,7 @@ export function useSideNavIndicator(list: RefObject<HTMLUListElement | null>, cu
       node.style.height = `${frame.bottom - frame.top}px`;
     };
     const from = painted.current;
-    if (!from || !duration || document.hidden || (from.top === target.top && from.bottom === target.bottom)) {
+    if (!from || !duration || !visible || (from.top === target.top && from.bottom === target.bottom)) {
       paint(target);
       return;
     }
@@ -34,7 +36,6 @@ export function useSideNavIndicator(list: RefObject<HTMLUListElement | null>, cu
       cancel();
       preferences.disconnect();
       reducedMotion.removeEventListener("change", checkMotion);
-      document.removeEventListener("visibilitychange", settle);
       window.removeEventListener("blur", settle);
     };
     const settle = () => { cleanup(); paint(target); };
@@ -45,10 +46,9 @@ export function useSideNavIndicator(list: RefObject<HTMLUListElement | null>, cu
     const preferences = new MutationObserver(checkMotion);
     preferences.observe(document.documentElement, { attributes: true, attributeFilter: ["data-motion"] });
     reducedMotion.addEventListener("change", checkMotion);
-    document.addEventListener("visibilitychange", settle);
     window.addEventListener("blur", settle);
     return cleanup;
-  }, [current, list]);
+  }, [current, list, visible]);
 
   return indicator;
 }

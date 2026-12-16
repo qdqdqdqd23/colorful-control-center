@@ -111,7 +111,6 @@ pub struct PowerStatus {
 /// 充电保护读取失败。`reason` 面向用户，`Display` 连同技术细节进入错误链。
 #[derive(Debug)]
 pub enum ChargeUnavailable {
-    /// 原厂控制组件缺失、缺少导出，或没有双向包传输。
     Component(anyhow::Error),
     /// 原厂通道调用失败，或返回的包不完整。
     Transport(anyhow::Error),

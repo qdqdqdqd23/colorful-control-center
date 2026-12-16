@@ -188,6 +188,84 @@ fn conflicting_external_short_limit_blocks_only_the_still_owned_long_limit() {
 }
 
 #[test]
+fn cpu_recovery_repairs_an_invalid_live_pair_without_overwriting_the_external_field() {
+    let mut rig = Rig::new();
+    let id = rig.start(request(Some(limits(45.0, 70.0)), None));
+    let external = rig.device.cpu().with_limits(limits(80.0, 95.0)).unwrap();
+    rig.device
+        .edit_field(power_field_mask(true, false), external.raw);
+    assert_eq!(rig.device.cpu().limits, limits(80.0, 70.0));
+    rig.device.hw.cpu_issue = Some("CPU 持续与短时功耗上限的初始读数无效".into());
+    rig.engine.stop(&mut rig.device, id).unwrap();
+    assert_eq!(rig.device.cpu().limits, limits(80.0, 95.0));
+    assert_eq!(
+        rig.device.writes,
+        [Write::Cpu(limits(45.0, 70.0)), Write::CpuRestore]
+    );
+    assert_eq!(rig.engine.status().stage, Stage::Idle);
+    assert!(!rig.path.exists());
+}
+
+#[test]
+fn mismatched_gpu_application_and_rollback_reads_remain_owned_after_restart() {
+    let mut rig = Rig::new();
+    let preview = rig
+        .engine
+        .preview(&mut rig.device, request(None, Some(80_000)))
+        .unwrap();
+    rig.device.gpu_readbacks.extend([79_500, 99_500]);
+    let error = rig
+        .engine
+        .start(&mut rig.device, preview.token)
+        .unwrap_err()
+        .to_string();
+    assert!(error.contains("79500 mW") && error.contains("99500 mW"));
+    assert_eq!(rig.engine.status().stage, Stage::Recovery);
+    let entry = Journal(rig.path.clone())
+        .load()
+        .unwrap()
+        .unwrap()
+        .gpu
+        .unwrap();
+    assert_eq!(entry.current, 99_500);
+    assert_eq!(entry.attempt, None);
+    rig.engine = Engine::new(rig.path.clone());
+    rig.engine.tick(&mut rig.device);
+    assert_eq!(rig.device.gpu().requested_mw, Some(100_000));
+    assert_eq!(
+        rig.device.writes,
+        [Write::Gpu(80_000), Write::Gpu(100_000), Write::Gpu(100_000)]
+    );
+    assert!(!rig.path.exists());
+}
+
+#[test]
+fn unknown_gpu_write_outcome_preserves_the_record_and_does_not_overwrite_a_third_value() {
+    let mut rig = Rig::new();
+    let preview = rig
+        .engine
+        .preview(&mut rig.device, request(None, Some(80_000)))
+        .unwrap();
+    rig.device.gpu_readbacks.push_back(79_500);
+    rig.device.gpu_fault_after_write = true;
+    let error = rig
+        .engine
+        .start(&mut rig.device, preview.token)
+        .unwrap_err()
+        .to_string();
+    assert!(error.contains("GPU 测试回读失败") && error.contains("无法确认独显上次写入的结果"));
+    rig.engine = Engine::new(rig.path.clone());
+    rig.engine.tick(&mut rig.device);
+    assert_eq!(rig.engine.status().stage, Stage::Recovery);
+    assert_eq!(rig.device.gpu().requested_mw, Some(79_500));
+    assert!(rig.path.exists());
+    rig.device.gpu().requested_mw = Some(100_000);
+    rig.engine.tick(&mut rig.device);
+    assert!(!rig.path.exists());
+    assert_eq!(rig.device.writes, [Write::Gpu(80_000)]);
+}
+
+#[test]
 fn a_failed_record_cleanup_cannot_reclaim_an_external_value_on_retry() {
     let mut rig = Rig::new();
     let id = rig.start(request(None, Some(80_000)));

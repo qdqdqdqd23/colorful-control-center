@@ -1,19 +1,11 @@
-//! FlexiKey数据及HKFltrLib执行计划；扫描码与虚拟键码不可混用。
+//! 用户态按键映射数据契约；扫描码、鼠标按键和虚拟键码不可混用。
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
-pub mod compile;
 pub mod recording;
 #[cfg(test)]
 mod tests;
 pub type Result<T> = std::result::Result<T, String>;
 pub const PAUSE_SCAN_CODE: u16 = 0xe11d;
-pub fn original_scan_code(raw: u32) -> Result<u16> {
-    match raw {
-        0xe11d45 | 0xe08a => Ok(PAUSE_SCAN_CODE),
-        _ => u16::try_from(raw).map_err(|_| "原厂扫描码超出已核对的SDK范围".into()),
-    }
-}
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Device {
@@ -57,7 +49,6 @@ pub enum Action {
     },
     Launch {
         path: String,
-        event_id: u16,
     },
     Disable,
 }
@@ -90,7 +81,8 @@ pub struct Click {
 
 pub fn validate_code(device: Device, code: u16) -> Result<()> {
     let valid = match device {
-        Device::Keyboard => code != 0 && code != 0xe077 && code != 0xe078,
+        Device::Keyboard => code == PAUSE_SCAN_CODE || (matches!(code >> 8, 0 | 0xe0)
+            && code & 0xff != 0 && !matches!(code, 0xe077 | 0xe078)),
         Device::Mouse => [1, 4, 16, 64, 256].contains(&code),
     };
     if !valid {
@@ -103,7 +95,6 @@ pub fn validate(configuration: &Configuration) -> Result<()> {
         return Err("没有选择映射设备".into());
     }
     let mut devices = BTreeSet::new();
-    let mut events = BTreeSet::new();
     for device in &configuration.devices {
         if !devices.insert(device.device) {
             return Err("映射设备重复".into());
@@ -115,11 +106,6 @@ pub fn validate(configuration: &Configuration) -> Result<()> {
                 return Err("同一按键配置了多个动作".into());
             }
             validate_action(&binding.action)?;
-            if let Action::Launch { event_id, .. } = binding.action {
-                if !events.insert(event_id) {
-                    return Err("程序启动事件编号重复".into());
-                }
-            }
         }
     }
     Ok(())
@@ -143,9 +129,13 @@ fn validate_action(action: &Action) -> Result<()> {
             }
             Ok(())
         }
-        Action::Launch { path, event_id } => {
-            if path.is_empty() || path.contains('\0') || *event_id < 256 {
-                return Err("程序路径或事件编号无效".into());
+        Action::Launch { path } => {
+            if !matches!(path.as_bytes(), [drive, b':', b'\\' | b'/', ..] if drive.is_ascii_alphabetic())
+                || path[3..].contains(['\0', '"', ':', '\r', '\n'])
+                || !path.rsplit(['\\', '/']).next().is_some_and(|name|
+                    name.len() > 4 && name.to_ascii_lowercase().ends_with(".exe"))
+            {
+                return Err("程序完整路径无效".into());
             }
             Ok(())
         }

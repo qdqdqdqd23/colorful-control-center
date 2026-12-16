@@ -1,6 +1,6 @@
 # 开发、构建与验证
 
-控制台使用 Tauri 2、React 19、TypeScript、Vite 与 Rust。界面走类型化 IPC，原生层按设备能力使用 InsydeDCHU、PawnIO、NVML 和 NVAPI。
+控制台使用 Tauri 2、React 19、TypeScript、Vite 与 Rust。界面走类型化 IPC，原生层按设备能力使用内置 DCHU 传输、PawnIO、NVML 和 NVAPI。
 
 项目介绍站位于 `website/`，独立构建为静态前端。 [本地预览与 Vercel 配置](../website/README.md)
 
@@ -36,7 +36,7 @@ npm run build:installer
 
 Windows 版本资源和安装包名取自 `src-tauri/tauri.conf.json`。npm 清单与锁文件、Rust 应用清单和工作区根目录的 `Cargo.lock` 采用同一应用版本。属于本版的变更归入对应版本节，该节正文同时供 GitHub Release、更新清单和应用内日志读取。 [更新日志](../CHANGELOG.md)
 
-1. 构建前将候选标签传给版本预检。运行 `./scripts/stage-windows-release.ps1 -Tag v3.0.4 -CheckVersionOnly` 核对配置版本和更新日志。
+1. 构建前将候选标签传给版本预检。运行 `./scripts/stage-windows-release.ps1 -Tag v3.0.5 -CheckVersionOnly` 核对配置版本和更新日志。
 2. 构建后核对 `target/release/bundle/installer/verification.json` 中的版本、文件名和大小。用 `Get-FileHash -Algorithm SHA256` 核对最终安装包与记录一致。
 3. 用同一个候选包按 [真机验收清单](acceptance-checklist.md) 记录安装、更新、卸载和硬件验证结果。隔离检查结果随候选包记录。
 4. 推送与版本一致的 `v<版本>` 标签触发 [Windows installer 工作流](../.github/workflows/windows-release.yml)。工作流构建 Windows x64 安装向导、签名并把安装包、校验文件与更新说明上传至 Release 草稿。核验附件后发布为 Latest。
@@ -60,6 +60,8 @@ Windows 版本资源和安装包名取自 `src-tauri/tauri.conf.json`。npm 清�
 | `cargo test -p colorful-control-center --lib fanctl:: -- --test-threads=1` | 风扇域。按改动选择 `powerctl::`、`profiles::`、`storage::` 或 `startup::` 等过滤条件。 |
 
 浏览器和 WebView2 检查都使用本地 1450 端口，WebView2 宿主还需要 9450 端口。分别运行，浏览数据、日志与截图保存在 `target/ui-check/`。
+
+Windows GNU 构建会把 Tauri 生成的 `WebView2Loader.dll` 同步到当前配置的 `deps` 测试目录。缺失后重新执行 `cargo test` 即可，不需要修改系统 PATH。运行 `cargo test --locked -p colorful-control-center --lib window_lifecycle::tests::silent_start_and_hidden_webview_policy_round_trip -- --ignored --exact` 可在临时目录中用隐藏空白窗口验证 WebView2 可见性和内存目标，不启动硬件服务。`npm run check:ui -- window-activity.spec` 覆盖前端暂停、恢复与首次导航。
 
 `tools/control-sim` 将生产领域逻辑接到内存传输和私有临时状态，通过子进程、管道和控制权租约验证故障与恢复。根据改动选择单个入口。
 

@@ -8,6 +8,7 @@ import { ProfilePreviewPane } from "../components/profiles/ProfileDetail";
 import { ProfileCopyDialog } from "../components/profiles/BuiltinProfileControls";
 import { ProfileIndex } from "../components/profiles/ProfileIndex";
 import { useProfiles } from "./useProfiles";
+import { useWindowActivity } from "./useWindowActivity";
 import type { ProfileRequest, ProfileTarget } from "./useProfilePreview";
 
 export function ProfilesWorkspace({ active, requestedProfile, onOpenRules }: {
@@ -15,7 +16,8 @@ export function ProfilesWorkspace({ active, requestedProfile, onOpenRules }: {
   requestedProfile?: ProfileRequest | null;
   onOpenRules: () => void;
 }) {
-  const model = useProfiles(active, requestedProfile);
+  const visible = useWindowActivity() && active;
+  const model = useProfiles(visible, requestedProfile);
   const { target, imported } = model;
   const previewId = useId();
   const selectedRow = useRef<HTMLButtonElement>(null);
@@ -24,7 +26,13 @@ export function ProfilesWorkspace({ active, requestedProfile, onOpenRules }: {
   const saveTrigger = useRef<HTMLButtonElement>(null);
   const [editor, setEditor] = useState<{ updating: ProfileMeta | null }>();
   const [copy, setCopy] = useState<ProfileFile | null>(null);
-  const { heading, focusNextPreview } = useProfilePreviewFocus(active && !editor && !copy, model.loading, imported, target, requestedProfile);
+  const { heading, focusNextPreview } = useProfilePreviewFocus(visible && !editor && !copy, model.loading, imported, target, requestedProfile);
+  const restoreFocus = useRef(false);
+  useLayoutEffect(() => {
+    if (!visible || editor || !restoreFocus.current) return;
+    restoreFocus.current = false;
+    if (document.activeElement === document.body) saveTrigger.current?.focus();
+  }, [visible, editor]);
 
   const select = (target: ProfileTarget) => { focusNextPreview.current = true; model.select(target); };
   const persist: typeof model.persist = async (...args) => {
@@ -46,9 +54,7 @@ export function ProfilesWorkspace({ active, requestedProfile, onOpenRules }: {
   const closeEditor = () => {
     setEditor(undefined);
     model.clearError();
-    if (active) requestAnimationFrame(() => {
-      if (document.activeElement === document.body) saveTrigger.current?.focus();
-    });
+    restoreFocus.current = visible;
   };
   const actionError = model.error === model.selection?.review.blocked ? null : model.error;
   return <div className="ccc-control" data-module-layout="profiles">
@@ -59,14 +65,14 @@ export function ProfilesWorkspace({ active, requestedProfile, onOpenRules }: {
     }} />
     {!editor && !copy && actionError && <p className="ccc-control-error" role="alert">{actionError}</p>}
     {!editor && !copy && <OemConflictAction issues={[actionError]} disabled={model.busy} onClosed={model.retry} />}
-    <ProfileIndex model={model} previewId={previewId} selectedRow={selectedRow} onSelect={select}
+    {active && <ProfileIndex model={model} previewId={previewId} selectedRow={selectedRow} onSelect={select}
       preview={<ProfilePreviewPane id={previewId} heading={heading} model={model} onUpdate={startEditor} onPersist={persist}
         onOpenRules={onOpenRules} onDismiss={dismiss} onCopy={file => { model.clearError(); setCopy(file); }} />} actions={<>
         <Button ref={saveTrigger} icon="add" variant="secondary" size="compact" disabled={model.busy || model.status === "loading"}
           onClick={() => startEditor(null)}>保存当前配置</Button>
         <Button ref={importTrigger} icon="upload" variant="ghost" size="compact" disabled={model.busy}
           onClick={() => fileInput.current?.click()}>导入档案</Button>
-      </>} />
+      </>} />}
     {editor && <ProfileSaveDialog updating={editor.updating} profiles={model.profiles}
       rules={model.rules} rulesLoading={model.rulesLoading} rulesError={model.rulesError} busy={model.busy} error={model.error}
       onClose={closeEditor}

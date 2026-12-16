@@ -54,7 +54,7 @@ pub(super) fn check_baseline(cpu: &Cpu) -> Result<()> {
         "CPU 功耗上限已被固件锁定（MSR 0x610 bit63）"
     );
     ensure!(
-        cpu.limits.pl1_w > 0.0 && cpu.limits.pl1_w <= cpu.limits.pl2_w,
+        cpu.limits.valid_baseline(),
         "CPU 持续与短时功耗上限的初始读数无效"
     );
     Ok(())

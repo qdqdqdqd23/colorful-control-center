@@ -3,16 +3,16 @@
 <h1 align="center">Colorful Control Center</h1>
 
 <p align="center">七彩虹游戏本的非官方开源 Windows 控制台</p>
-<p align="center"><strong>3.0.4</strong></p>
+<p align="center"><strong>3.0.5</strong></p>
 <p align="center"><a href="https://github.com/y4Nkk/colorful-control-center/releases/latest">下载 Windows x64</a> · <a href="docs/getting-started.md">安装与使用</a> · <a href="README.en.md">English</a></p>
 
 查看 CPU、GPU、风扇、电池和存储的当前状态。根据当前供电和使用场景调整性能、散热、灯光与显示，把常用组合保存成档案。
 
 ## 下载与设备支持
 
-这是一个面向采用蓝天或联宝模具的七彩虹游戏本的 Windows x64 项目。开发基准机为将星 X15 AT 23。可用功能由机型、固件和驱动决定。安装向导会内置并在缺失时部署官方 PawnIO；原厂控制从系统已安装的 `CCDCHUService` 驱动包加载 `InsydeDCHU.dll`（可由 Windows Update 或 OEM 驱动包提供），按键映射仍需要单独授权的原厂过滤驱动包。
+这是一个面向采用蓝天或联宝模具的七彩虹游戏本的 Windows x64 项目。开发基准机为将星 X15 AT 23。可用功能由机型、固件和驱动决定。DCHU 通信已内置，不加载原厂应用 DLL；系统仍需适配机型的 AcpiBridge 驱动。安装向导在缺失时部署官方 PawnIO。按键映射在控制台运行期间生效，无需原厂键鼠过滤驱动。
 
-在 [最新版本](https://github.com/y4Nkk/colorful-control-center/releases/latest) 下载 `ColorfulControlCenter_3.0.4_x64-setup.exe` 并核对同页的 `SHA256SUMS.txt`。安装向导需要 .NET Framework 4.8.1，可联网准备 WebView2。已有版本可从「设置 → 关于」检查更新。
+在 [最新版本](https://github.com/y4Nkk/colorful-control-center/releases/latest) 下载 `ColorfulControlCenter_3.0.5_x64-setup.exe` 并核对同页的 `SHA256SUMS.txt`。安装向导需要 .NET Framework 4.8.1，可联网准备 WebView2。已有版本可从「设置 → 关于」检查更新。
 
 ## 界面预览
 
@@ -49,7 +49,7 @@
 ## 文档
 
 - [安装、升级与常见问题](docs/getting-started.md)
-- [3.0.4 发布说明](CHANGELOG.md)
+- [3.0.5 发布说明](CHANGELOG.md)
 - [设备与安装验收清单](docs/acceptance-checklist.md)
 - [开发与构建](docs/development.md) · [界面设计](DESIGN.md) · [硬件架构](docs/design.md)
 - [提交问题](https://github.com/y4Nkk/colorful-control-center/issues/new/choose) · [GPL-3.0 许可证](LICENSE)

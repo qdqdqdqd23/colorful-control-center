@@ -47,6 +47,7 @@ macro_rules! handler {
             crate::commands::preferences::list_system_fonts,
             crate::commands::preferences::set_shortcut_recording,
             crate::commands::window::window_minimize,
+            crate::commands::window::window_ready,
             crate::commands::window::window_toggle_maximize,
             crate::commands::window::window_is_maximized,
             crate::commands::window::window_close,
@@ -87,9 +88,7 @@ macro_rules! handler {
             crate::commands::lan::restore_lan_policy,
             crate::commands::keymap::read_keymap,
             crate::commands::keymap::preview_keymap_import,
-            crate::commands::keymap::retry_keymap_programs,
             crate::commands::keymap::apply_keymap,
-            crate::commands::keymap::restore_keymap,
             crate::commands::keymap::start_keymap_recording,
             crate::commands::keymap::read_keymap_recording,
             crate::commands::keymap::stop_keymap_recording,
@@ -190,6 +189,7 @@ fn allowed_during_preparation(command: &str) -> bool {
             | "exit_application"
             | "restart_application"
             | "window_minimize"
+            | "window_ready"
             | "window_toggle_maximize"
             | "window_is_maximized"
             | "window_close"
@@ -230,6 +230,7 @@ mod tests {
             "restart_application",
             "exit_application",
             "open_startup_logs",
+            "window_ready",
             "window_close",
         ] {
             assert!(super::allowed_during_preparation(command));
@@ -255,6 +256,7 @@ mod tests {
             "apply_runtime_cpu",
             "start_power_budget",
             "stop_power_budget",
+            "window_ready",
             "window_close",
             "read_administrator_access",
             "restart_as_administrator",

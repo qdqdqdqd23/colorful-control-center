@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { onOsd, readOsd, type OsdSnapshot } from "../api/client";
+import { onOsd, readOsd, type OsdSnapshot } from "../api/osd";
 import { applyAppearance, observeSystemTheme } from "../lib/appearance";
 import { Surface } from "./Surface";
 
@@ -7,7 +7,6 @@ export function OsdHost() {
   const [snapshot, setSnapshot] = useState<OsdSnapshot | null>(null);
   const newest = useRef(-1);
   useEffect(() => {
-    document.documentElement.dataset.surface = "osd";
     const stopTheme = observeSystemTheme();
     let disposed = false;
     let unlisten: (() => void) | undefined;

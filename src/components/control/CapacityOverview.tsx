@@ -37,16 +37,21 @@ function MemoryUsage({ values, speedMts }: { values: CapacityValues | null; spee
   </div>;
 }
 
-function usageLevel(shownPercent: number): "warning" | "alert" | undefined {
-  if (shownPercent >= 90) return "alert";
+type StorageUsageLevel = "low" | "normal" | "moderate" | "elevated" | "warning" | "critical";
+
+function storageUsageLevel(shownPercent: number): StorageUsageLevel {
+  if (shownPercent >= 90) return "critical";
   if (shownPercent >= 80) return "warning";
-  return undefined;
+  if (shownPercent >= 60) return "elevated";
+  if (shownPercent >= 40) return "moderate";
+  if (shownPercent >= 20) return "normal";
+  return "low";
 }
 
 function StorageVolume({ volume }: { volume: NonNullable<SystemInventory["volumes"]>[number] }) {
   const values = capacityValues(volume.capacity);
   const shownPercent = values ? Math.round(values.usedPercent) : null;
-  const level = shownPercent == null ? undefined : usageLevel(shownPercent);
+  const level = shownPercent == null ? undefined : storageUsageLevel(shownPercent);
   const name = volume.label || "本地磁盘";
   return <li className="ccc-storage-volume" data-usage={level}>
     <TelemetryBackdrop color="var(--ccc-storage-ring)" />

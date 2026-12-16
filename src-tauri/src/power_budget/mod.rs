@@ -78,7 +78,7 @@ impl Controller {
             let sample = if controlling_average {
                 device.latest()
             } else {
-                device.sample()
+                device.preview_sample()
             };
             Ok(View::from_hardware(hardware, sample, status))
         })

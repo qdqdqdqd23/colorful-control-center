@@ -91,7 +91,7 @@ test("通知能力变化撤销旧确认，已选范围仍能取消", async ({ pa
 });
 
 test("原厂状态在独立屏显显示，屏显窗口只读取提示", async ({ page }) => {
-  await page.goto("/?surface=osd");
+  await page.goto("/osd.html");
   for (const [index, title] of ["数字锁", "大写锁", "滚动锁", "扩展坞", "GPS", "寂静模式", "移动网络", "风扇加速", "充电状态"].entries()) {
     await page.evaluate(({ sequence, title }) => window.__uiEmit("osd-state", {
       sequence, revision: sequence, message: { title, detail: "原厂报告：已开启", error: false, level: null },

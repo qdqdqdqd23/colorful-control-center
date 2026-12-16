@@ -83,7 +83,7 @@ fn finish_targets(
         stage(steps, "逐键按键响应", devices.perkey.arm())?;
     }
     guard(steps, review)?;
-    before.keyboard.commit(hal, devices, steps)?;
+    before.keyboard.commit(devices, steps)?;
     Ok(())
 }
 

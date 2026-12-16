@@ -74,5 +74,5 @@ fn input(app: &tauri::AppHandle, dir: &std::path::Path) {
     app.manage(keyboard::Controller::default());
     app.manage(osd::Controller::default());
     app.manage(hotkeys::Controller::new(dir.join("oem-hotkeys.json")));
-    app.manage(keymap::Controller::new(dir.join("keymap-recovery.json")));
+    app.manage(keymap::Controller::new(dir.join("keymap.json")));
 }

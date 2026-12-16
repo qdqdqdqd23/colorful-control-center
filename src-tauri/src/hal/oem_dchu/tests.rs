@@ -1,40 +1,7 @@
 use super::*;
 use std::cell::{Cell, RefCell};
 use std::collections::VecDeque;
-use std::mem::ManuallyDrop;
 use std::time::Duration;
-
-#[test]
-fn service_image_path_resolves_quoted_and_unquoted_executables() {
-    assert_eq!(
-        service_executable(r"C:\Windows\System32\DCHUService.exe"),
-        Some(r"C:\Windows\System32\DCHUService.exe")
-    );
-    assert_eq!(
-        service_executable(
-            r#""C:\Program Files (x86)\ControlCenter\DCHUService.exe" -service"#
-        ),
-        Some(r"C:\Program Files (x86)\ControlCenter\DCHUService.exe")
-    );
-    assert_eq!(
-        service_executable(r"C:\Program Files\DCHU\DCHUService.exe -service"),
-        Some(r"C:\Program Files\DCHU\DCHUService.exe")
-    );
-    assert_eq!(
-        service_executable(r"C:\程序目录\DCHUService.EXE -service"),
-        Some(r"C:\程序目录\DCHUService.EXE")
-    );
-    assert_eq!(
-        service_executable(r#""C:\程序目录\DCHU.exe" -service"#),
-        Some(r"C:\程序目录\DCHU.exe")
-    );
-    assert_eq!(service_executable(""), None);
-    assert_eq!(service_executable("\"\" -service"), None);
-    assert_eq!(service_executable("\"C:\\DCHU.exe\"-service"), None);
-    assert_eq!(service_executable(r"C:\DCHU.exe.part"), None);
-    assert_eq!(service_executable(r"C:\DCHU.exe.missing -service"), None);
-    assert_eq!(service_executable("DCHUService"), None);
-}
 
 unsafe extern "system" fn integer(command: i32, output: *mut i32) -> i32 {
     unsafe {
@@ -88,19 +55,10 @@ unsafe extern "system" fn empty_exchange(command: i32, _: *const u8, _: i32, _: 
     command
 }
 
-fn fake() -> ManuallyDrop<Dchu> {
-    ManuallyDrop::new(Dchu {
-        handle: std::ptr::null_mut(),
-        get_int: integer,
-        get_buf: packet,
-        set_data: set,
-        set_data_ex: Some(exchange),
-        read_settings: read,
-        write_settings: write,
-        acknowledged_mode: Default::default(),
-        fan_mode_unconfirmed: Default::default(),
-        test_entertainment_options: Default::default(),
-    })
+fn fake() -> Dchu {
+    Dchu::test_io(packet, read, set, write)
+        .with_test_integer(integer)
+        .with_test_exchange(exchange)
 }
 
 #[test]
@@ -118,7 +76,7 @@ thread_local! {
     static FAN_WRITES: Cell<usize> = const { Cell::new(0) };
 }
 
-fn scripted_fan(reads: &[(Duration, u8)]) -> ManuallyDrop<Dchu> {
+fn scripted_fan(reads: &[(Duration, u8)]) -> Dchu {
     unsafe extern "system" fn mode(command: i32, out: *mut u8) -> i32 {
         let Some((delay, bits)) = FAN_READS.with_borrow_mut(VecDeque::pop_front) else {
             return 0;
@@ -136,10 +94,7 @@ fn scripted_fan(reads: &[(Duration, u8)]) -> ManuallyDrop<Dchu> {
     }
     FAN_READS.set(reads.iter().copied().collect());
     FAN_WRITES.set(0);
-    let mut io = fake();
-    io.get_buf = mode;
-    io.set_data = set_mode;
-    io
+    Dchu::test_io(mode, read, set_mode, write)
 }
 
 #[test]
@@ -192,22 +147,17 @@ fn integer_result_is_the_payload_and_unwritten_zero_is_failure() {
         unsafe { output.write(command) };
         command
     }
-    let mut io = fake();
-    io.get_int = zero;
+    let io = fake().with_test_integer(zero);
     assert_eq!(io.read_int(3), (true, 0));
-    io.get_int = failed;
+    let io = fake().with_test_integer(failed);
     assert!(!io.read_int(3).0);
-    io.get_int = echo;
+    let io = fake().with_test_integer(echo);
     assert_eq!(io.read_int(3), (false, 3));
 }
 
 #[test]
 fn zero_return_never_fabricates_a_successful_operation() {
-    let mut io = fake();
-    io.get_buf = no_packet;
-    io.set_data = no_set;
-    io.read_settings = no_read;
-    io.write_settings = no_write;
+    let io = Dchu::test_io(no_packet, no_read, no_set, no_write);
     assert!(io.read_package(12).is_err());
     assert!(io.set_data_sub(121, 1, 6).is_err());
     assert!(io.set_u32(39, 3).is_err());
@@ -227,27 +177,14 @@ fn appsettings_uses_its_own_read_and_write_return_conventions() {
 
 #[test]
 fn exchange_returning_a_command_without_output_is_not_success() {
-    let mut io = fake();
-    io.set_data_ex = Some(empty_exchange);
+    let io = fake().with_test_exchange(empty_exchange);
     let error = io.exchange_package(4, &[0; 256]).unwrap_err().to_string();
     assert!(error.contains("未返回完整"));
-    io.set_data_ex = None;
-    assert!(io.exchange_package(4, &[0; 256]).is_err());
 }
 
 #[test]
-fn packet_output_reserves_the_extra_byte_and_keeps_only_payload() {
-    let mut output = PacketOutput::new();
-    assert!(output.bytes.len() >= 257);
-    assert_ne!(output.bytes[0], output.bytes[256]);
-    unsafe {
-        packet(12, output.bytes.as_mut_ptr());
-    }
-    assert_eq!(output.bytes[256], output.bytes[0]);
-    let payload = output.finish(12, 12, "read").unwrap();
-    assert_eq!(payload.len(), 256);
-    assert_eq!(payload[1], 0x42);
-    assert!(PacketOutput::new().finish(12, 13, "read").is_err());
+fn tests_cannot_load_native_hardware() {
+    assert!(Dchu::load().is_err());
 }
 
 #[test]

@@ -123,7 +123,7 @@ fn listen(signal: &Arc<Event>, stop: &Event, app: &AppHandle) -> Result<()> {
                             log::error!("[startup] 保留窗口唤回信号失败：{error:#}");
                         }
                     } else {
-                        crate::tray::show_main(&handle);
+                        crate::window_lifecycle::request(&handle);
                     }
                 }) {
                     log::error!("[startup] 唤回主窗口失败：{error:#}");

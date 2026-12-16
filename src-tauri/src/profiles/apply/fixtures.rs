@@ -280,7 +280,7 @@ impl Fixture {
             gpu_environment.clone(),
         )));
         let keymap_dir = tempfile::tempdir().unwrap();
-        let keymap = crate::keymap::Controller::new(keymap_dir.path().join("keymap-recovery.json"));
+        let keymap = crate::keymap::Controller::new(keymap_dir.path().join("keymap.json"));
         let gpu_power = crate::gpu_power::Controller::with_environment(gpu_environment.clone());
         let microphone_io = microphone_fixture::Memory::new(device.clone());
         let touchpad_io = touchpad_fixture::Memory::new(device.clone());

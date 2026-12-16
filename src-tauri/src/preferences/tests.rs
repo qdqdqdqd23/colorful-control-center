@@ -283,6 +283,20 @@ fn shortcut_validation_matches_recorded_physical_chords() {
 }
 
 #[test]
+fn silent_start_requires_valid_desktop_settings_and_no_reveal() {
+    let snapshot = |silent, error| Some(super::Snapshot {
+        settings: Preferences { start_minimized: silent, ..Preferences::default() },
+        desktop_error: error,
+        restart_required: false,
+    });
+    assert!(!startup::should_open(snapshot(true, None), false));
+    assert!(startup::should_open(snapshot(true, None), true));
+    assert!(startup::should_open(snapshot(false, None), false));
+    assert!(startup::should_open(snapshot(true, Some("快捷键冲突".into())), false));
+    assert!(startup::should_open(None, false));
+}
+
+#[test]
 fn acceleration_preserves_browser_defaults_custom_arguments_and_hidden_creation() {
     let config = tauri::utils::config::WindowConfig::default();
     assert!(!startup::configure(&config, true).visible);

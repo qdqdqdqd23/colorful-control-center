@@ -90,12 +90,16 @@ fn collect(
         keyboard_lighting, "键盘灯光", lighting.as_ref();
         lighting_options, "灯光策略", lighting_options.as_ref();
         perkey_lighting, "逐键灯光", perkey.as_mut();
-        keymap, "键位与宏", keymap.as_ref();
         power_delivery, "适配器供电档位", pd.as_ref();
         usb_policy, "外设接口按需休眠", usb.as_ref();
         lan_policy, "有线网卡", lan.as_ref();
         graphics_mode, "显卡模式", graphics.as_ref();
     }
+    settings.keymap = observe(
+        &mut issues,
+        "键位与宏",
+        keymap.as_ref().map(|scope| scope.capture()),
+    );
     if let Some((charge, energy)) = observe(
         &mut issues,
         "电池",

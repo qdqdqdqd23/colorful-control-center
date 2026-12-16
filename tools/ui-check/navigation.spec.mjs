@@ -160,9 +160,9 @@ for (const savedPage of ["lighting", "input"]) {
 
 test("键盘与灯光共用一个入口，切页保留草稿并在各模块应用", async ({ page }) => {
   await page.evaluate(() => {
-    window.__uiFixture.keymap = { revision: "keymap-0", configuration: null, enabledFlags: [0, 0], sourceName: "原厂配置",
-      baselineName: null, canRestore: false, recoveryRequired: false, blockedReason: null, warnings: [],
-      programsRequired: false, programs: { running: false, error: null } };
+    window.__uiFixture.keymap = { revision: "keymap-0", configuration: { devices: [
+      { device: "keyboard", enabled: true, bindings: [{ trigger: 30, action: { kind: "disable" } }] },
+      { device: "mouse", enabled: false, bindings: [] }] }, runtime: { running: true, error: null } };
   });
   await navigate(page, "键盘与灯光");
   const nav = page.getByRole("navigation", { name: "主导航" });
@@ -174,7 +174,7 @@ test("键盘与灯光共用一个入口，切页保留草稿并在各模块应�
   for (const title of ["键盘灯光", "灯光策略与外围灯区"]) {
     await expect(main.getByRole("region", { name: title, exact: true })).toBeVisible();
   }
-  await expect(main.getByRole("region", { name: "按键映射与宏", exact: true })).toContainText("缺少可恢复的原配置");
+  await expect(main.getByRole("region", { name: "按键映射与宏", exact: true })).toContainText("映射运行中 · 1 项");
   const expand = main.getByRole("button", { name: "配置灯光参数", exact: true });
   const toggle = page.getByRole("switch", { name: "启用闲置关灯", exact: true });
   await expect(expand).toHaveAttribute("aria-haspopup", "dialog");

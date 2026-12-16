@@ -1,13 +1,16 @@
 import { useEffect, useState } from "react";
 import { readApplicationPreparation, toCommandError, type ApplicationPreparation } from "../api/client";
 import { applyAppearance } from "../lib/appearance";
+import { useWindowActivity } from "./useWindowActivity";
 
 export function useApplicationPreparation() {
   const [snapshot, setSnapshot] = useState<ApplicationPreparation | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
+  const polling = useWindowActivity() && snapshot?.stage !== "ready" && snapshot?.stage !== "failed" && !error;
 
   useEffect(() => {
+    if (!polling) return;
     let disposed = false;
     let timer: number | undefined;
     let appliedAppearance = false;
@@ -29,7 +32,7 @@ export function useApplicationPreparation() {
     }
     void check();
     return () => { disposed = true; window.clearTimeout(timer); };
-  }, [attempt]);
+  }, [attempt, polling]);
 
   return {
     snapshot, error,

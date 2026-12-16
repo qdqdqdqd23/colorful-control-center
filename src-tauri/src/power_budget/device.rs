@@ -73,10 +73,14 @@ impl Sampler {
         }
     }
 
-    fn sample(&mut self, hal: &Hal) -> Sample {
+    fn preview_sample(&mut self, hal: &Hal) -> Sample {
         if let Some(cached) = self.recent(Instant::now(), Duration::from_millis(750)) {
             return cached;
         }
+        self.read(hal)
+    }
+
+    fn read(&mut self, hal: &Hal) -> Sample {
         let reading = self.platform.sample(hal, Instant::now);
         self.last = Some((Instant::now(), reading));
         reading
@@ -85,11 +89,12 @@ impl Sampler {
 
 pub(crate) trait Device {
     fn inspect(&mut self) -> Result<Hardware>;
+    fn preview_sample(&mut self) -> Sample;
     fn sample(&mut self) -> Sample;
     fn reset_sampling(&mut self);
     fn set_cpu(&mut self, expected: &Cpu, target: Limits) -> Result<Cpu>;
     fn restore_cpu(&mut self, expected: &Cpu, original: &Cpu) -> Result<()>;
-    fn set_gpu(&mut self, id: &str, expected_mw: u32, target_mw: u32) -> Result<()>;
+    fn set_gpu(&mut self, id: &str, expected_mw: u32, target_mw: u32) -> Result<u32>;
 }
 
 pub(crate) struct Native<'a> {
@@ -208,8 +213,12 @@ impl Device for Native<'_> {
         Ok(hardware)
     }
 
+    fn preview_sample(&mut self) -> Sample {
+        self.sampler.preview_sample(self.hal)
+    }
+
     fn sample(&mut self) -> Sample {
-        self.sampler.sample(self.hal)
+        self.sampler.read(self.hal)
     }
 
     fn reset_sampling(&mut self) {
@@ -228,7 +237,7 @@ impl Device for Native<'_> {
         })
     }
 
-    fn set_gpu(&mut self, id: &str, expected_mw: u32, target_mw: u32) -> Result<()> {
+    fn set_gpu(&mut self, id: &str, expected_mw: u32, target_mw: u32) -> Result<u32> {
         mutation(self.check_write, |begin| {
             self.hal.set_budget_gpu(id, expected_mw, target_mw, begin)
         })

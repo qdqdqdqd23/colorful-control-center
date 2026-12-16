@@ -39,8 +39,8 @@ export function DisplayScene({ display, displays, active, revision, disabled, re
   }
 
   return <div className="ccc-display-board ccc-display-settings">
-    <DisplayModeVisual label={display.primary ? "当前主屏" : "当前显示器"} mode={display.current}
-      readout="screen" brightness={brightness} />
+    {active && <DisplayModeVisual label={display.primary ? "当前主屏" : "当前显示器"} mode={display.current}
+      readout="screen" brightness={brightness} />}
     <div className="ccc-display-controls">
       {displays.length > 1 && <SettingRow label="显示器">
         <Select label="显示器" value={device} disabled={disabled}

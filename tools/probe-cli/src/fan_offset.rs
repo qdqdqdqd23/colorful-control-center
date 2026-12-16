@@ -18,7 +18,8 @@ fn mode_name(mode: u8) -> &'static str {
 }
 
 pub fn inspect() -> Result<()> {
-    let dchu = Dchu::load().context("加载 InsydeDCHU 失败（CCDCHUService 驱动包未安装）")?;
+    let dchu = Dchu::load()
+        .context("连接 AcpiBridge 驱动失败")?;
     let caps = dchu.bios_capabilities()?;
     let page4 = dchu.read_settings(4, 0, 256)?;
     let power_mode = dchu.read_settings(1, 1, 1)?[0];
