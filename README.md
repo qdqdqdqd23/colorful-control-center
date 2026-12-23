@@ -2,7 +2,7 @@
 
 <h1 align="center">Colorful Control Center</h1>
 
-<p align="center">七彩虹游戏本的非官方开源 Windows 控制台</p>
+<p align="center">七彩虹游戏本的非官方开源 Windows 控制台（二改项目）</p>
 <p align="center"><strong>3.0.5</strong></p>
 <p align="center"><a href="https://github.com/y4Nkk/colorful-control-center/releases/latest">下载 Windows x64</a> · <a href="docs/getting-started.md">安装与使用</a> · <a href="README.en.md">English</a></p>
 
