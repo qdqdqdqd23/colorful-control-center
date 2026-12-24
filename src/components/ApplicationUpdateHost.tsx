@@ -9,7 +9,7 @@ import { Progress } from "./Progress";
 import { toast } from "./use-toast";
 
 const ChangelogNotes = lazy(() => import("./settings/ChangelogNotes"));
-const releases = "https://github.com/y4Nkk/colorful-control-center/releases";
+const releases = "https://github.com/qdqdqdqd23/colorful-control-center";
 
 const statusText = {
   idle: "", checking: "正在检查更新…", current: "当前已是最新版本。", available: "", error: "",

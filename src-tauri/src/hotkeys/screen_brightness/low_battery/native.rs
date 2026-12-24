@@ -19,7 +19,7 @@ impl<'a> Native<'a> {
 }
 impl Io for Native<'_> {
     fn known_firmware(&self) -> bool {
-        self.hal.reviewed_dsdt
+        self.hal.reviewed_hotkey_dsdt
     }
     fn rule(&self) -> Result<Rule> {
         self.hal.with_dchu(|io| {

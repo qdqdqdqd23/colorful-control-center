@@ -29,7 +29,25 @@ impl Dchu {
         self.0.read_settings(page, offset, length)
     }
     pub fn fan_offset_raw(&self) -> Result<u8> {
-        self.0.read_fan_offset(firmware::reviewed_dsdt())
+        self.0.read_fan_offset(firmware::reviewed_fan_power_dsdt())
+    }
+    pub fn fan_curve_table(&self) -> Result<ccc_core::fan::OemCurveTable> {
+        self.0
+            .read_fan_curve_table(firmware::reviewed_fan_power_dsdt())
+    }
+    pub fn write_fan_curve_table(&self, target: &ccc_core::fan::OemCurveTable) -> Result<()> {
+        self.0
+            .write_fan_curve_table(firmware::reviewed_fan_power_dsdt(), target)
+    }
+    pub fn set_fan_offset_raw(&self, raw: u8) -> Result<()> {
+        self.0
+            .set_fan_offset_verified(firmware::reviewed_fan_power_dsdt(), raw)
+    }
+    pub fn read_fan_mode(&self) -> Result<u8> {
+        self.0.read_fan_mode()
+    }
+    pub fn firmware_fan_cycle_running(&self) -> Result<Option<bool>> {
+        self.0.firmware_fan_cycle_running()
     }
 }
 
@@ -87,6 +105,21 @@ pub fn dump_packages() -> Result<()> {
 pub fn report() -> Result<()> {
     let dchu = Dchu::load()?;
     println!("== DCHU 能力报告（只读）==");
+    match firmware::dsdt_fingerprint() {
+        Some((length, digest)) => {
+            let digest = digest
+                .iter()
+                .map(|byte| format!("{byte:02x}"))
+                .collect::<Vec<_>>()
+                .join("");
+            println!(
+                "DSDT: 长度 {length}，SHA-256 {digest}，风扇/功耗审查={}，热键事件审查={}",
+                firmware::reviewed_fan_power_dsdt(),
+                firmware::reviewed_hotkey_dsdt()
+            );
+        }
+        None => println!("DSDT: 读取失败"),
+    }
 
     let (ok16, cmd16) = dchu.read_int(16);
     println!(
@@ -134,6 +167,21 @@ pub fn report() -> Result<()> {
         "RPM 风扇表能力位：{}",
         version == 256 && page7[20] & 0x10 != 0
     );
+    match dchu.fan_curve_table() {
+        Ok(table) => {
+            for (index, row) in table.into_iter().enumerate() {
+                if let Some(row) = row {
+                    let raw = row
+                        .iter()
+                        .map(|byte| format!("{byte:02x}"))
+                        .collect::<Vec<_>>()
+                        .join(" ");
+                    println!("EC 风扇 {} 曲线行（只读）：{raw}", index + 1);
+                }
+            }
+        }
+        Err(error) => println!("EC 风扇曲线读取失败：{error:#}"),
+    }
     print_defaults(&dchu)?;
     println!("PL/降压实际可写性未验证；能力位和保存值不能证明即时参数可写。");
     println!("MSR 锁位可显式运行 pl；电压写入测试需 uv-test --execute，测试会恢复原编码。");

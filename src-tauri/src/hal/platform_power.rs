@@ -97,11 +97,16 @@ fn has_supported_energy_unit() -> bool {
         let signature = std::arch::x86_64::__cpuid(1).eax;
         let family = (signature >> 8) & 0xf;
         let model = ((signature >> 12) & 0xf0) | ((signature >> 4) & 0xf);
-        // Raptor Lake uses the energy unit from MSR_RAPL_POWER_UNIT for Psys.
-        family == 6 && matches!(model, 0xb7 | 0xba | 0xbf)
+        supports_psys_energy_unit(family, model)
     }
     #[cfg(not(target_arch = "x86_64"))]
     false
+}
+
+fn supports_psys_energy_unit(family: u32, model: u32) -> bool {
+    // Alder Lake 0x9a and these Raptor Lake models use MSR_RAPL_POWER_UNIT for Psys.
+    // 0x9a was verified with five increasing platform-energy samples on P15 23.
+    family == 6 && matches!(model, 0x9a | 0xb7 | 0xba | 0xbf)
 }
 
 fn read_failure(error: &anyhow::Error) -> Reading {
@@ -150,5 +155,13 @@ mod tests {
             read_failure(&anyhow::anyhow!("设备未上报")),
             Reading::Unavailable
         );
+    }
+
+    #[test]
+    fn alder_lake_psys_support_does_not_open_unverified_models() {
+        assert!(supports_psys_energy_unit(6, 0x9a));
+        assert!(supports_psys_energy_unit(6, 0xba));
+        assert!(!supports_psys_energy_unit(6, 0x97));
+        assert!(!supports_psys_energy_unit(5, 0x9a));
     }
 }

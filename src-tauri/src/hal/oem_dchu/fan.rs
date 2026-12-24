@@ -15,6 +15,19 @@ const CURVE_WINDOW: u8 = 5;
 const CURVE_ROW_OFFSET: usize = 12;
 const CURVE_ROW_SIZE: usize = 14;
 
+pub(super) fn decode_with_automatic_bitmap(
+    bits: u8,
+    automatic_bitmap: Option<u8>,
+    power_mode: u8,
+    saved_mode: u8,
+) -> Result<u8, String> {
+    if automatic_bitmap == Some(bits) && power_mode == 0 && saved_mode == 0 {
+        Ok(0)
+    } else {
+        decode_oem_fan_mode(bits)
+    }
+}
+
 struct ModeReadback {
     started: Instant,
     samples: Vec<(Duration, u8)>,
@@ -95,8 +108,32 @@ impl Dchu {
         Ok(self.read_fan_info()?[14])
     }
 
+    pub(crate) fn decode_fan_mode(&self, bits: u8) -> Result<u8> {
+        let automatic_bitmap = super::super::firmware::quiet_automatic_fan_bitmap();
+        let (power_mode, saved_mode) = if automatic_bitmap == Some(bits) {
+            let power = self.read_settings(1, 1, 1)?;
+            let saved = self.read_settings(4, 5, 1)?;
+            (
+                power.first().copied().context("电源预设字段为空")?,
+                saved.first().copied().context("保存风扇档位为空")?,
+            )
+        } else {
+            (u8::MAX, u8::MAX)
+        };
+        decode_with_automatic_bitmap(bits, automatic_bitmap, power_mode, saved_mode)
+            .map_err(anyhow::Error::msg)
+    }
+
     pub fn read_fan_mode(&self) -> Result<u8> {
-        decode_oem_fan_mode(self.read_fan_mode_bits()?).map_err(anyhow::Error::msg)
+        self.decode_fan_mode(self.read_fan_mode_bits()?)
+    }
+
+    fn matches_automatic_readback(&self, mode: u8, bits: u8) -> bool {
+        mode == 0
+            && (bits == AUTO_FIRMWARE_BITS
+                || self
+                    .decode_fan_mode(bits)
+                    .is_ok_and(|actual| actual == mode))
     }
 
     pub(crate) fn observe_fan_policy(&self, mode: u8, flexible_auto: bool) -> Result<bool> {
@@ -110,7 +147,7 @@ impl Dchu {
             .rev()
             .nth(1)
             .is_some_and(|(_, bits)| *bits == last)
-            && (last == expected || flexible_auto && last == AUTO_FIRMWARE_BITS);
+            && (last == expected || flexible_auto && self.matches_automatic_readback(mode, last));
         self.fan_mode_unconfirmed.store(!stable, Ordering::Relaxed);
         Ok(stable)
     }
@@ -121,7 +158,7 @@ impl Dchu {
             let bits = readback.read(self).inspect_err(|_| {
                 self.fan_mode_unconfirmed.store(true, Ordering::Relaxed);
             })?;
-            let reason = match decode_oem_fan_mode(bits) {
+            let reason = match self.decode_fan_mode(bits) {
                 Ok(mode) => {
                     if readback.samples.len() > 1 {
                         log::info!("[fan-mode] 预设命令后的回读已确认档位 {mode}，{readback}");
@@ -202,13 +239,16 @@ impl Dchu {
             let samples = &readback.samples[prior_reads..];
             if flexible_auto
                 && writes == 2
-                && bits == AUTO_FIRMWARE_BITS
+                && bits != expected
+                && self.matches_automatic_readback(mode, bits)
                 && prior_reads >= 2
                 && samples.len() >= 2
                 && readback.samples.iter().all(|(_, sample)| *sample == bits)
             {
                 self.fan_mode_unconfirmed.store(false, Ordering::Relaxed);
-                log::info!("[fan-mode] 自动策略已生效，EC 当前报告静音档，{readback}");
+                log::info!(
+                    "[fan-mode] 自动策略已生效，EC 当前报告固件自动位图 {bits:#04x}，{readback}"
+                );
                 return Ok(());
             }
             if bits == expected {
@@ -218,14 +258,14 @@ impl Dchu {
                 }
                 return Ok(());
             }
-            let actual = decode_oem_fan_mode(bits);
+            let actual = self.decode_fan_mode(bits);
             if writes == 1 && actual.is_ok() && samples.iter().all(|(_, sample)| *sample == bits) {
                 writes += 1;
                 continue;
             }
             let actual = actual
                 .map(|mode| format!("EC 风扇档位回读为 {mode}"))
-                .unwrap_or_else(|reason| reason);
+                .unwrap_or_else(|reason| reason.to_string());
             bail!("{actual}，目标为 {mode}（{writes} 次发送，预期 {expected:#04x}，{readback}）");
         }
     }

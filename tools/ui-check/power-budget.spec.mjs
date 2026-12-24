@@ -153,6 +153,36 @@ test("功耗与电压独立预览和提交，分配期间保留普通 CPU 功耗
   expect(await page.evaluate(() => window.__uiFixture.power.runtime.pl1W)).toBe(58);
 });
 
+test("CPU 应用卡片只显示当前应用方式并保留另一份草稿", async ({ page }) => {
+  await openWorkspace(page, "性能与散热");
+  const card = cpuCard(page);
+  const runtimeTab = card.getByRole("tab", { name: "即时调整", exact: true });
+  const savedTab = card.getByRole("tab", { name: "保存设置", exact: true });
+  const runtimeReview = region(card, "立即应用 · CPU 电压 · 应用更改");
+  const savedReview = region(card, "保存设置 · CPU 电压 · 应用更改");
+  const slider = card.getByRole("slider", { name: "核心电压偏移", exact: true });
+
+  await slider.fill("-12");
+  await expect(runtimeReview).toBeVisible();
+  await expect(savedReview).toHaveCount(0);
+  await savedTab.click();
+  await expect(runtimeReview).toHaveCount(0);
+  await slider.fill("-25");
+  await expect(savedReview.getByText("-25 mV", { exact: true })).toBeVisible();
+  await expect(runtimeReview).toHaveCount(0);
+
+  await runtimeTab.click();
+  await expect(slider).toHaveValue("-12");
+  await expect(runtimeReview).toBeVisible();
+  await expect(savedReview).toHaveCount(0);
+  await savedTab.click();
+  await expect(slider).toHaveValue("-25");
+  await expect(savedReview).toBeVisible();
+  await expect(runtimeReview).toHaveCount(0);
+  expect(await calls(page, "apply_runtime_cpu")).toHaveLength(0);
+  expect(await calls(page, "apply_saved_cpu")).toHaveLength(0);
+});
+
 test("缺少 CPU 读数时 GPU 可独立分配毫瓦级目标，并保留执行值", async ({ page }) => {
   await page.setViewportSize({ width: 640, height: 720 });
   await enableGpuFixture(page, false);

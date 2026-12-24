@@ -135,7 +135,24 @@ pub enum CurveKind {
     RpmTable,
 }
 
+#[cfg(test)]
 pub fn decode(package: &[u8; 256], capabilities: &[u8]) -> Result<FanProfile> {
+    decode_inner(package, capabilities, None)
+}
+
+pub(crate) fn decode_with_mode(
+    package: &[u8; 256],
+    capabilities: &[u8],
+    current_mode: u8,
+) -> Result<FanProfile> {
+    decode_inner(package, capabilities, Some(current_mode))
+}
+
+fn decode_inner(
+    package: &[u8; 256],
+    capabilities: &[u8],
+    reported_mode: Option<u8>,
+) -> Result<FanProfile> {
     let count = package[12];
     let rpm_layout = super::rpm::supported(capabilities);
     if !(1..=if rpm_layout { 4 } else { 3 }).contains(&count) || capabilities.len() != 256 {
@@ -161,7 +178,10 @@ pub fn decode(package: &[u8; 256], capabilities: &[u8]) -> Result<FanProfile> {
                     .filter(|f| f.present)
                     .all(|f| (0.0..98.0).contains(&f.t1) && (0.0..99.0).contains(&f.d1_pct))
         };
-    let current_mode = decode_oem_fan_mode(package[14]).map_err(anyhow::Error::msg)?;
+    let current_mode = match reported_mode {
+        Some(mode) => mode,
+        None => decode_oem_fan_mode(package[14]).map_err(anyhow::Error::msg)?,
+    };
     Ok(FanProfile {
         curve_kind: if rpm_layout {
             CurveKind::RpmTable

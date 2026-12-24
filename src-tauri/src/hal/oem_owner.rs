@@ -1,4 +1,6 @@
+#[path = "oem_owner/fn_key.rs"]
 mod fn_key;
+#[path = "oem_owner/process.rs"]
 mod process;
 
 use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};

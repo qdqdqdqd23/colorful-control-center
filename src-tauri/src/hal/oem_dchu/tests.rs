@@ -98,6 +98,25 @@ fn scripted_fan(reads: &[(Duration, u8)]) -> Dchu {
 }
 
 #[test]
+fn quiet_automatic_bitmap_requires_the_exact_firmware_preset_and_saved_policy() {
+    assert_eq!(
+        fan::decode_with_automatic_bitmap(0x80, Some(0x80), 0, 0),
+        Ok(0)
+    );
+    for (bits, automatic, power, saved) in [
+        (0x80, None, 0, 0),
+        (0x80, Some(0x80), 1, 0),
+        (0x80, Some(0x80), 0, 6),
+    ] {
+        assert!(fan::decode_with_automatic_bitmap(bits, automatic, power, saved).is_err());
+    }
+    assert_eq!(
+        fan::decode_with_automatic_bitmap(0x20, Some(0x80), 0, 0),
+        Ok(7)
+    );
+}
+
+#[test]
 fn slow_first_matching_read_cannot_confirm_an_uncertain_fan_restore() {
     let io = scripted_fan(&[(fan::MODE_CONFIRM_TIMEOUT, 0x08), (Duration::ZERO, 0xff)]);
     let error = io.force_restore_fan_mode(2).unwrap_err();

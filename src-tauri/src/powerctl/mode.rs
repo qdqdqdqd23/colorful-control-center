@@ -66,7 +66,7 @@ impl ModeIo for Dchu {
         #[cfg(test)]
         return self.test_entertainment_options.load(Ordering::Relaxed);
         #[cfg(not(test))]
-        crate::hal::firmware::reviewed_dsdt()
+        crate::hal::firmware::reviewed_fan_power_dsdt()
     }
     fn acknowledged_entertainment_command(&self) -> Option<u32> {
         let command = self.acknowledged_mode.load(Ordering::Relaxed);

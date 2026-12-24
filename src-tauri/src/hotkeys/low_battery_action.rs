@@ -162,7 +162,7 @@ impl Io for Native<'_> {
         f()
     }
     fn known_firmware(&self) -> bool {
-        self.0.reviewed_dsdt
+        self.0.reviewed_hotkey_dsdt
     }
     fn active(&self) -> Result<u128> {
         self.0.system_power.active()

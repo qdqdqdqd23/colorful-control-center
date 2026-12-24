@@ -118,7 +118,9 @@ pub struct Hal {
     mutation: std::sync::Arc<Mutex<()>>,
     // Published by the budget transaction before releasing the shared mutation lock.
     pub(crate) budget_cpu_fields: AtomicU64,
+    // 风扇/功耗与热键系统事件分别审查，不能用任一范围替代另一范围。
     pub(crate) reviewed_dsdt: bool,
+    pub(crate) reviewed_hotkey_dsdt: bool,
 }
 
 impl Hal {
@@ -152,7 +154,8 @@ impl Hal {
             recovery: Mutex::new(Recovery::default()),
             mutation: std::sync::Arc::new(Mutex::new(())),
             budget_cpu_fields: AtomicU64::new(0),
-            reviewed_dsdt: firmware::reviewed_dsdt(),
+            reviewed_dsdt: firmware::reviewed_fan_power_dsdt(),
+            reviewed_hotkey_dsdt: firmware::reviewed_hotkey_dsdt(),
         }
     }
 
@@ -230,6 +233,7 @@ impl Hal {
             mutation: std::sync::Arc::new(Mutex::new(())),
             budget_cpu_fields: AtomicU64::new(0),
             reviewed_dsdt: true,
+            reviewed_hotkey_dsdt: true,
         }
     }
 

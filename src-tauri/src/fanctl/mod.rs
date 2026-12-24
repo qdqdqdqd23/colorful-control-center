@@ -66,7 +66,9 @@ pub(crate) fn selected_firmware_mode(io: &Dchu, mode: u8, reviewed_dsdt: bool) -
 pub(crate) fn read_firmware_profile(hal: &Hal) -> Result<FanProfile> {
     hal.with_dchu(|io| {
         let caps = io.read_bios_capabilities(0, 256)?;
-        let mut profile = profile::decode(&io.read_fan_info()?, &caps)?;
+        let info = io.read_fan_info()?;
+        let current_mode = io.decode_fan_mode(info[14])?;
+        let mut profile = profile::decode_with_mode(&info, &caps, current_mode)?;
         if !profile.available_modes.contains(&FAN_MODE_MAXQ)
             && io
                 .read_settings(4, 4, 1)
@@ -107,10 +109,9 @@ pub fn read_profile(hal: &Hal) -> Result<FanProfile> {
     }
     profile.blocked_reason = ensure_manual_allowed(hal).err().map(|e| format!("{e:#}"));
     if profile.custom_supported && profile.custom_blocked_reason.is_none() {
-        profile.custom_blocked_reason =
-            boost::ensure_fan_allowed(hal, FAN_MODE_CUSTOM)
-                .err()
-                .map(|error| format!("{error:#}"));
+        profile.custom_blocked_reason = boost::ensure_fan_allowed(hal, FAN_MODE_CUSTOM)
+            .err()
+            .map(|error| format!("{error:#}"));
     }
     update_offset_availability(&mut profile);
     Ok(profile)
@@ -239,14 +240,8 @@ pub(super) fn set_mode_from(
     }
     let before = checkpoint::capture(hal, current, mode == FAN_MODE_CUSTOM)?;
     checkpoint::transact(hal, power_mode, &before, |io| {
-        write_mode_policy(
-            io,
-            hal.reviewed_dsdt,
-            power_mode,
-            policy,
-            false,
-        )
-        .with_context(|| format!("写入前 EC 风扇档位 {}", before.mode()))?;
+        write_mode_policy(io, hal.reviewed_dsdt, power_mode, policy, false)
+            .with_context(|| format!("写入前 EC 风扇档位 {}", before.mode()))?;
         if mode == FAN_MODE_CUSTOM && current.curve_kind == CurveKind::TwoPoint {
             io.write_fan_curve_table(hal.reviewed_dsdt, &before.curve_table()?)?;
         }
@@ -288,13 +283,7 @@ pub(crate) fn apply_preset_policy(
                 .context("应用预设风扇加速偏移")
             })
             .transpose()?;
-        write_mode_policy(
-            io,
-            reviewed_dsdt,
-            power_mode,
-            policy,
-            automatic_handoff,
-        )?;
+        write_mode_policy(io, reviewed_dsdt, power_mode, policy, automatic_handoff)?;
         if let Some(expected) = offset_raw {
             let actual = io
                 .read_fan_offset(reviewed_dsdt)

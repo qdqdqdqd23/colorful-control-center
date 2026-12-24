@@ -93,7 +93,7 @@ fn run(
 }
 pub(super) const SHUTDOWN_IDENTITY: &str = "oem-shutdown-event-1";
 pub(super) fn shutdown_identity(hal: &Hal) -> Result<String> {
-    if !hal.reviewed_dsdt {
+    if !hal.reviewed_hotkey_dsdt {
         bail!("当前机型的原厂系统电源事件尚未核对");
     }
     Ok(SHUTDOWN_IDENTITY.into())

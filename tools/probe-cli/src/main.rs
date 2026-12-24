@@ -14,6 +14,7 @@
 mod charge;
 mod dchu;
 mod fan_offset;
+mod fan_write;
 mod msr;
 
 use anyhow::{Context, Result};
@@ -42,6 +43,8 @@ enum Command {
     UvTest(#[command(flatten)] UvArgs),
     /// 只读核对固件报告的风扇档位、保存字段与加速偏移
     FanOffset,
+    /// 风扇曲线与即时偏移的真机写入验收（默认只读；--execute 才写入并恢复）
+    FanWriteTest(#[command(flatten)] fan_write::FanWriteArgs),
     /// 充电保护阈值的真机验收（默认只读；--execute 才写入测试范围并恢复原值）
     Charge(#[command(flatten)] charge::ChargeArgs),
     /// 读任意 MSR（需管理员）
@@ -93,6 +96,7 @@ fn main() -> Result<()> {
         Command::Pl => cmd_pl(),
         Command::UvTest(args) => cmd_uv_test(args),
         Command::FanOffset => fan_offset::inspect(),
+        Command::FanWriteTest(args) => fan_write::run(&args),
         Command::Charge(args) => charge::run(&args),
         Command::MsrRead { addr, cpu } => {
             let addr = parse_hex(&addr)?;

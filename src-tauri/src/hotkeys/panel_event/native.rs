@@ -2,7 +2,7 @@ use super::*;
 pub(super) struct Native<'a>(pub &'a Hal);
 impl Io for Native<'_> {
     fn current(&self) -> Result<Source> {
-        if !self.0.reviewed_dsdt {
+        if !self.0.reviewed_hotkey_dsdt {
             bail!("当前机型的面板事件协议尚未核对");
         }
         let panels = self.0.panel_inventory()?;
