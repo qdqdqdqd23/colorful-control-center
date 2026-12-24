@@ -135,7 +135,11 @@ impl Plan {
         hal.with_dchu(|io| write_target(io, self.before.core, self.target, change))?;
         if let Some(fan) = self.fan {
             change.fan = true;
-            fanctl::apply_preset_policy(hal, self.target.mode, fan, handoff)?;
+            let automatic_handoff = handoff
+                || send
+                    && (self.target.command ^ self.before.core.command) & 0x40 != 0
+                    && fan.mode() == Some(FAN_MODE_AUTO);
+            fanctl::apply_preset_policy(hal, self.target.mode, fan, automatic_handoff)?;
             let source = source.ok_or_else(|| anyhow!("缺少选项联动风扇的写入前快照"))?;
             fanctl::preserve_option_values(hal, self.target.mode, source)?;
             if source.entertainment_quiet().is_some() {

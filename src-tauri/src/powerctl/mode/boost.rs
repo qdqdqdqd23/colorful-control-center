@@ -177,9 +177,7 @@ fn preview(io: &impl ModeIo, driver: Option<bool>) -> Result<Preview> {
     let mut warnings = Vec::new();
     let fan = io
         .fan_info()
-        .and_then(|packet| {
-            ccc_core::fan::decode_oem_fan_mode(packet[14]).map_err(anyhow::Error::msg)
-        })
+        .and_then(|packet| io.decode_fan_mode(packet[14]))
         .map_err(|error| warnings.push(format!("读取当前风扇档位失败：{error:#}")))
         .ok();
     let quiet_fan = fan.and_then(|fan| {

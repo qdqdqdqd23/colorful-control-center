@@ -27,6 +27,51 @@ fn request(f: &Fixture, turbo: bool, dtt: bool) -> Request {
         },
     }
 }
+
+#[test]
+fn p15_turbo_bitmaps_confirm_performance_enable_and_disable() {
+    let f = setup();
+    f.hal
+        .with_dchu(|io| {
+            io.test_turbo_automatic_bitmap
+                .store(true, std::sync::atomic::Ordering::Relaxed);
+            Ok(())
+        })
+        .unwrap();
+    f.device.0.lock().unwrap().automatic_firmware_state = Some(7);
+    let _gate = f.hal.begin_write().unwrap();
+
+    apply(&f.hal, &request(&f, true, false)).unwrap();
+    assert!(read(&f.hal).unwrap().turbo_active);
+    let fan = fanctl::read_profile(&f.hal).unwrap();
+    assert_eq!(
+        (fan.current_mode, fan.selected_mode),
+        (FAN_MODE_AUTO, FAN_MODE_AUTO)
+    );
+    {
+        let mut state = f.device.0.lock().unwrap();
+        assert_eq!(state.fan_mode, 7);
+        assert_eq!(state.fan_command, Some(FAN_MODE_AUTO));
+        assert_eq!(state.pages[4][8], 1);
+        state.on_preset = Some(|state| {
+            state.fan_mode = 2;
+            state.automatic_firmware_state = Some(2);
+        });
+    }
+
+    apply(&f.hal, &request(&f, false, false)).unwrap();
+    assert!(!read(&f.hal).unwrap().turbo_active);
+    let fan = fanctl::read_profile(&f.hal).unwrap();
+    assert_eq!(
+        (fan.current_mode, fan.selected_mode),
+        (fanctl::FAN_MODE_FIRMWARE_SILENT, FAN_MODE_AUTO)
+    );
+    let state = f.device.0.lock().unwrap();
+    assert_eq!(state.fan_mode, 2);
+    assert_eq!(state.fan_command, Some(FAN_MODE_AUTO));
+    assert_eq!(state.pages[4][8], 0);
+}
+
 #[test]
 fn entertainment_saves_preferences_without_sending_the_mode_or_fan_command() {
     let mut f = setup();

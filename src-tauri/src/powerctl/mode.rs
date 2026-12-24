@@ -56,6 +56,9 @@ pub(crate) trait ModeIo: SettingsAccess {
     fn reviewed_entertainment_options(&self) -> bool {
         false
     }
+    fn decode_fan_mode(&self, bits: u8) -> Result<u8> {
+        ccc_core::fan::decode_oem_fan_mode(bits).map_err(anyhow::Error::msg)
+    }
     fn acknowledged_entertainment_command(&self) -> Option<u32> {
         None
     }
@@ -67,6 +70,9 @@ impl ModeIo for Dchu {
         return self.test_entertainment_options.load(Ordering::Relaxed);
         #[cfg(not(test))]
         crate::hal::firmware::reviewed_fan_power_dsdt()
+    }
+    fn decode_fan_mode(&self, bits: u8) -> Result<u8> {
+        Dchu::decode_fan_mode(self, bits)
     }
     fn acknowledged_entertainment_command(&self) -> Option<u32> {
         let command = self.acknowledged_mode.load(Ordering::Relaxed);

@@ -15,6 +15,46 @@ fn reviewed_entertainment(f: &Fixture) {
 }
 
 #[test]
+fn p15_turbo_bitmap_confirms_entertainment_automatic_policy_and_disable() {
+    let f = setup();
+    reviewed_entertainment(&f);
+    f.hal
+        .with_dchu(|io| {
+            io.test_turbo_automatic_bitmap
+                .store(true, std::sync::atomic::Ordering::Relaxed);
+            Ok(())
+        })
+        .unwrap();
+    f.device.0.lock().unwrap().automatic_firmware_state = Some(7);
+    let _gate = f.hal.begin_write().unwrap();
+
+    let mut turbo = request(&f, true, false);
+    turbo.values.dtt = None;
+    apply(&f.hal, &turbo).unwrap();
+    assert!(read(&f.hal).unwrap().turbo_active);
+    assert_eq!(
+        fanctl::read_profile(&f.hal).unwrap().current_mode,
+        FAN_MODE_AUTO
+    );
+    {
+        let mut state = f.device.0.lock().unwrap();
+        assert_eq!(state.fan_mode, 7);
+        assert_eq!(state.fan_command, Some(FAN_MODE_AUTO));
+        state.automatic_firmware_state = None;
+    }
+
+    let mut normal = request(&f, false, false);
+    normal.values.dtt = None;
+    apply(&f.hal, &normal).unwrap();
+    assert!(!read(&f.hal).unwrap().turbo_active);
+    assert_eq!(
+        fanctl::read_profile(&f.hal).unwrap().current_mode,
+        FAN_MODE_AUTO
+    );
+    assert_eq!(f.device.0.lock().unwrap().fan_mode, FAN_MODE_AUTO);
+}
+
+#[test]
 fn reviewed_entertainment_applies_and_releases_both_flags_in_place() {
     let f = setup();
     reviewed_entertainment(&f);

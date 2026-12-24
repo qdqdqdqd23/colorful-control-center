@@ -309,7 +309,7 @@ fn write_mode_policy(
         let patches = saved::mode_at_slot(preset_slot(io, power_mode)?, policy.saved_mode());
         let known_automatic =
             reviewed_dsdt && mode == FAN_MODE_AUTO && (automatic_handoff || saved::automatic(io));
-        io.set_fan_policy_verified(mode, reviewed_dsdt, known_automatic)
+        io.set_fan_policy_verified(mode, reviewed_dsdt, known_automatic, automatic_handoff)
             .context("确认目标风扇策略")?;
         patches
     } else {
@@ -347,7 +347,7 @@ pub(crate) fn handoff_for_turbo(hal: &Hal, attempted: &mut bool) -> Result<bool>
         if matches!(current, FAN_MODE_CUSTOM | FAN_MODE_NOISELESS) {
             // 先交接即时档位，目标预设随后提交自己的记忆槽。
             *attempted = true;
-            io.set_fan_policy_verified(FAN_MODE_AUTO, hal.reviewed_dsdt, false)?;
+            io.set_fan_policy_verified(FAN_MODE_AUTO, hal.reviewed_dsdt, false, false)?;
             return Ok(true);
         }
         Ok(false)

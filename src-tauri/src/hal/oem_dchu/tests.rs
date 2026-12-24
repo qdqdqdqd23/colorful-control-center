@@ -117,6 +117,24 @@ fn quiet_automatic_bitmap_requires_the_exact_firmware_preset_and_saved_policy() 
 }
 
 #[test]
+fn turbo_automatic_bitmap_requires_the_exact_firmware_and_active_turbo() {
+    assert_eq!(
+        fan::decode_with_turbo_automatic_bitmap(0x20, Some(0x20), true),
+        Ok(0)
+    );
+    for (bits, automatic, active) in [
+        (0x20, Some(0x20), false),
+        (0x20, None, true),
+        (0x02, Some(0x20), true),
+    ] {
+        assert_eq!(
+            fan::decode_with_turbo_automatic_bitmap(bits, automatic, active),
+            ccc_core::fan::decode_oem_fan_mode(bits)
+        );
+    }
+}
+
+#[test]
 fn slow_first_matching_read_cannot_confirm_an_uncertain_fan_restore() {
     let io = scripted_fan(&[(fan::MODE_CONFIRM_TIMEOUT, 0x08), (Duration::ZERO, 0xff)]);
     let error = io.force_restore_fan_mode(2).unwrap_err();

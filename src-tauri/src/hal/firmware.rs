@@ -27,6 +27,7 @@ pub struct ReviewedDsdt {
     pub fan_power: bool,
     pub hotkey_events: bool,
     pub quiet_automatic_bitmap: Option<u8>,
+    pub turbo_automatic_bitmap: Option<u8>,
 }
 
 fn classify(length: usize, digest: &[u8]) -> ReviewedDsdt {
@@ -37,6 +38,7 @@ fn classify(length: usize, digest: &[u8]) -> ReviewedDsdt {
         // P15 的热键系统事件尚未按各自方法体完成审查，不能随风扇/功耗一并放开。
         hotkey_events: x15,
         quiet_automatic_bitmap: p15.then_some(0x80),
+        turbo_automatic_bitmap: p15.then_some(0x20),
     }
 }
 
@@ -85,6 +87,10 @@ pub fn quiet_automatic_fan_bitmap() -> Option<u8> {
     review().quiet_automatic_bitmap
 }
 
+pub fn turbo_automatic_fan_bitmap() -> Option<u8> {
+    review().turbo_automatic_bitmap
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -96,6 +102,7 @@ mod tests {
             assert!(review.fan_power);
             assert!(!review.hotkey_events);
             assert_eq!(review.quiet_automatic_bitmap, Some(0x80));
+            assert_eq!(review.turbo_automatic_bitmap, Some(0x20));
         }
     }
 
@@ -105,6 +112,7 @@ mod tests {
         assert!(review.fan_power);
         assert!(review.hotkey_events);
         assert_eq!(review.quiet_automatic_bitmap, None);
+        assert_eq!(review.turbo_automatic_bitmap, None);
     }
 
     #[test]

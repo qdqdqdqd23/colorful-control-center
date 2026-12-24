@@ -239,12 +239,15 @@ impl Plan {
         progress: &mut Progress,
     ) -> Result<()> {
         permit()?;
-        let automatic_handoff = if self.target.turbo {
+        let handed_off = if self.target.turbo {
             permit()?;
             fanctl::handoff_for_turbo(hal, &mut progress.wrote)?
         } else {
             false
         };
+        let automatic_handoff = handed_off
+            || self.target.turbo != (self.before.core.command & 0x40 != 0)
+                && self.target.fan.mode() == Some(fanctl::FAN_MODE_AUTO);
         if self.preferences != self.before.core.preferences {
             permit()?;
             hal.with_dchu(|io| {

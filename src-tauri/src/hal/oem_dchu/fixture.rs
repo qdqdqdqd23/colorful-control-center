@@ -47,6 +47,7 @@ impl Dchu {
             acknowledged_mode: AtomicU32::new(0),
             fan_mode_unconfirmed: AtomicBool::new(false),
             test_entertainment_options: AtomicBool::new(false),
+            test_turbo_automatic_bitmap: AtomicBool::new(false),
         }
     }
 

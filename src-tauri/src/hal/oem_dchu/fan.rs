@@ -15,13 +15,36 @@ const CURVE_WINDOW: u8 = 5;
 const CURVE_ROW_OFFSET: usize = 12;
 const CURVE_ROW_SIZE: usize = 14;
 
+#[cfg(test)]
 pub(super) fn decode_with_automatic_bitmap(
     bits: u8,
     automatic_bitmap: Option<u8>,
     power_mode: u8,
     saved_mode: u8,
 ) -> Result<u8, String> {
-    if automatic_bitmap == Some(bits) && power_mode == 0 && saved_mode == 0 {
+    decode_with_automatic_bitmaps(bits, automatic_bitmap, power_mode, saved_mode, None, false)
+}
+
+#[cfg(test)]
+pub(super) fn decode_with_turbo_automatic_bitmap(
+    bits: u8,
+    automatic_bitmap: Option<u8>,
+    turbo_active: bool,
+) -> Result<u8, String> {
+    decode_with_automatic_bitmaps(bits, None, u8::MAX, u8::MAX, automatic_bitmap, turbo_active)
+}
+
+fn decode_with_automatic_bitmaps(
+    bits: u8,
+    quiet_bitmap: Option<u8>,
+    power_mode: u8,
+    saved_mode: u8,
+    turbo_bitmap: Option<u8>,
+    turbo_active: bool,
+) -> Result<u8, String> {
+    if quiet_bitmap == Some(bits) && power_mode == 0 && saved_mode == 0
+        || turbo_bitmap == Some(bits) && turbo_active
+    {
         Ok(0)
     } else {
         decode_oem_fan_mode(bits)
@@ -108,20 +131,51 @@ impl Dchu {
         Ok(self.read_fan_info()?[14])
     }
 
+    fn turbo_automatic_bitmap(&self) -> Option<u8> {
+        #[cfg(test)]
+        return self
+            .test_turbo_automatic_bitmap
+            .load(Ordering::Relaxed)
+            .then_some(0x20);
+        #[cfg(not(test))]
+        super::super::firmware::turbo_automatic_fan_bitmap()
+    }
+
+    fn turbo_automatic_active(&self, power_mode: u8) -> Result<bool> {
+        match power_mode {
+            2 => Ok(self.read_settings(4, 8, 1)?.first() == Some(&1)),
+            3 => {
+                let command = self.acknowledged_mode.load(Ordering::Relaxed);
+                Ok(command & 0x3f == 3 && command & 0x40 != 0)
+            }
+            _ => Ok(false),
+        }
+    }
+
     pub(crate) fn decode_fan_mode(&self, bits: u8) -> Result<u8> {
         let automatic_bitmap = super::super::firmware::quiet_automatic_fan_bitmap();
-        let (power_mode, saved_mode) = if automatic_bitmap == Some(bits) {
-            let power = self.read_settings(1, 1, 1)?;
-            let saved = self.read_settings(4, 5, 1)?;
-            (
-                power.first().copied().context("电源预设字段为空")?,
-                saved.first().copied().context("保存风扇档位为空")?,
-            )
-        } else {
-            (u8::MAX, u8::MAX)
-        };
-        decode_with_automatic_bitmap(bits, automatic_bitmap, power_mode, saved_mode)
-            .map_err(anyhow::Error::msg)
+        let turbo_bitmap = self.turbo_automatic_bitmap();
+        let (power_mode, saved_mode) =
+            if automatic_bitmap == Some(bits) || turbo_bitmap == Some(bits) {
+                let power = self.read_settings(1, 1, 1)?;
+                let saved = self.read_settings(4, 5, 1)?;
+                (
+                    power.first().copied().context("电源预设字段为空")?,
+                    saved.first().copied().context("保存风扇档位为空")?,
+                )
+            } else {
+                (u8::MAX, u8::MAX)
+            };
+        let turbo_active = turbo_bitmap == Some(bits) && self.turbo_automatic_active(power_mode)?;
+        decode_with_automatic_bitmaps(
+            bits,
+            automatic_bitmap,
+            power_mode,
+            saved_mode,
+            turbo_bitmap,
+            turbo_active,
+        )
+        .map_err(anyhow::Error::msg)
     }
 
     pub fn read_fan_mode(&self) -> Result<u8> {
@@ -185,10 +239,12 @@ impl Dchu {
         mode: u8,
         reviewed_dsdt: bool,
         known_automatic: bool,
+        automatic_handoff: bool,
     ) -> Result<()> {
         let flexible_auto = reviewed_dsdt
             && mode == 0
             && (self.read_fan_mode_bits()? != AUTO_FIRMWARE_BITS
+                || automatic_handoff
                 || known_automatic && !self.fan_mode_unconfirmed.load(Ordering::Relaxed));
         self.confirm_fan_mode(mode, false, flexible_auto)
     }

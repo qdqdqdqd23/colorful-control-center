@@ -32,6 +32,8 @@ pub struct Dchu {
     fan_mode_unconfirmed: AtomicBool,
     #[cfg(test)]
     pub(crate) test_entertainment_options: AtomicBool,
+    #[cfg(test)]
+    pub(crate) test_turbo_automatic_bitmap: AtomicBool,
 }
 
 impl Dchu {
